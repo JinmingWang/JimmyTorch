@@ -22,9 +22,10 @@
         <div class="table-wrap"><table><thead><tr><th>Feature</th><th>Install when needed</th></tr></thead><tbody>
           <tr><td>Read STL meshes</td><td><code>numpy-stl</code>. OBJ, OFF and ASCII PLY loading, slicing, and projection work with the training dependencies above.</td></tr>
           <tr><td>Build interactive 3D figures</td><td><code>plotly</code></td></tr>
-          <tr><td>Count forward MACs and FLOPs</td><td><code>calflops</code>. Training can finish and save checkpoints when the profiler is unavailable.</td></tr>
+          <tr><td>Count forward MACs and FLOPs</td><td>Install <code>calflops</code> and its required dependency <code>transformers</code>. Training can finish and save checkpoints when the profiler is unavailable.</td></tr>
           <tr><td>Serve the Experiment Manager dashboard</td><td><code>aiohttp</code> on the machine running the dashboard</td></tr>
-          <tr><td>Collect system telemetry</td><td><code>psutil</code> for CPU memory and <code>nvidia-ml-py</code> for NVIDIA GPU readings on the training machine</td></tr>
+          <tr><td>Monitor CPU memory</td><td><code>psutil</code> on the training machine</td></tr>
+          <tr><td>Monitor NVIDIA GPU memory and utilization</td><td><code>nvidia-ml-py</code> on each training machine you want to monitor</td></tr>
           <tr><td>Write TensorBoard logs</td><td><code>tensorboard</code> when logging is enabled</td></tr>
           <tr><td>Use the diffusion samplers</td><td><code>tqdm</code></td></tr>
         </tbody></table></div>
