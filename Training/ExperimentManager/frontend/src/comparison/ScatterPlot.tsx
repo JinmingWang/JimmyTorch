@@ -79,7 +79,7 @@ export function ScatterPlot({ objectives, points, selected, xTitle, yTitle, onPi
       <text className="scatter-title" x={left + width / 2} y={size.height - 14} textAnchor="middle">{xTitle}</text>
       <text className="scatter-title" transform={`translate(17 ${top + height / 2}) rotate(-90)`} textAnchor="middle">{yTitle}</text>
       {boundary && <g pointerEvents="none" className="pareto">
-        <path d={boundary.area} fill="var(--cyan)" opacity=".12" />
+        <path d={boundary.area} fill="var(--cyan)" opacity=".06" />
         <path d={boundary.path} fill="none" stroke="var(--cyan)" strokeWidth="2" />
         {boundary.corners.map((d) => <circle key={d.key} cx={d.cx} cy={d.cy} r="9" fill="none" stroke="var(--cyan)" strokeWidth="2" />)}
       </g>}

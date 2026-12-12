@@ -33,7 +33,7 @@
   border-radius: var(--radius);
   overflow: hidden;
 }
-.comparison-toolbar, .comparison-actions { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.comparison-toolbar { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
 .comparison-toolbar { padding: 1.15rem 1.4rem .75rem; justify-content: space-between; }
 .comparison-toolbar h1 { margin: 0; color: var(--text-strong); font-size: 1.4rem; letter-spacing: -.035em; }
 .comparison-count { color: var(--text-dim); font-size: .82rem; margin-top: .2rem; }

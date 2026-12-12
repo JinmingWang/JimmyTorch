@@ -65,7 +65,7 @@ python -m Training.ExperimentManager</code></pre>
       </section>
 
       <section class="section" aria-labelledby="comparison"><h2 id="comparison">Compare models across runs</h2>
-        <p>Open <strong>Compare models</strong> on the dashboard. Each dot represents one training directory and uses its tree color. The plot starts with all runs. Choose <strong>Checked runs</strong> to use the tree checkboxes.</p>
+        <p>Open <strong>Compare models</strong> on the dashboard. Check runs in the tree to include them in the plot and hyperparameter table. Check a dataset or model to select all its runs. Each dot uses its run’s tree color.</p>
         <p>Choose a source and field independently for each axis. For example, set X to <strong>Hyperparameter → model.optimizer_args.lr</strong> and Y to <strong>Metric → Eval/Main → Lowest</strong> to compare configured learning rates against the lowest saved evaluation loss.</p>
         <figure class="guide-figure">
           <a href="assets/images/experiment-manager/comparison.webp"><img src="assets/images/experiment-manager/comparison.webp" width="1394" height="1308" loading="lazy" alt="Run comparison with learning rate on X and lowest Eval/Main on Y. Three colored dots appear in the plot."></a>

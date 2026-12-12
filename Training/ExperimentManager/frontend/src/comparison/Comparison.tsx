@@ -91,7 +91,6 @@ export function Comparison({ highlighted, onPick, onClear }: {
   const [showFrontier, setShowFrontier] = useState(false);
   const [xGoal, setXGoal] = useState<Direction>("min");
   const [yGoal, setYGoal] = useState<Direction>("min");
-  const [checkedOnly, setCheckedOnly] = useState(false);
   const [rows, setRows] = useState<ComparisonRun[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -129,13 +128,7 @@ export function Comparison({ highlighted, onPick, onClear }: {
     fields.hparams.length ? numericSetting : defaultAxis("metrics", fields.metrics[0] ?? ""));
   const y = chosenY ?? (metric ? defaultAxis("metrics", metric) :
     fields.hparams.length ? numericSetting : defaultAxis("measurements", available[1] ?? available[0] ?? "checkpoint_mib"));
-  // Status heartbeats may replace the checked Set without changing its membership.
-  const filter = checkedOnly ? JSON.stringify([...checked]) : "";
-  const runs = useMemo(() => {
-    if (!filter) return rows;
-    const keys = new Set<string>(JSON.parse(filter));
-    return rows.filter((row) => keys.has(keyOf(row)));
-  }, [filter, rows]);
+  const runs = useMemo(() => rows.filter(row => checked.has(keyOf(row))), [rows, checked]);
   const xMetric = useMetric(x.family === "runs" ? null : x, runs);
   const yMetric = useMetric(y.family === "runs" ? null : y, runs);
   const pending = xMetric.pending || yMetric.pending;
@@ -164,13 +157,7 @@ export function Comparison({ highlighted, onPick, onClear }: {
         <div className="comparison-count" role="status">{busy || pending ? "Reading saved runs…" :
           `${plotted} of ${runs.length} runs plotted${missing ? ` · ${missing} missing axis values` : ""}`}</div>
       </div>
-      <div className="comparison-actions">
-        <select aria-label="Runs to compare" value={checkedOnly ? "checked" : "all"}
-          onChange={(e) => setCheckedOnly(e.target.value === "checked")}>
-          <option value="all">All runs</option><option value="checked">Checked runs</option>
-        </select>
-        <button className="curve-btn" onClick={() => setRefresh()} disabled={busy}>↻ Refresh</button>
-      </div>
+      <button className="curve-btn" onClick={setRefresh} disabled={busy}>↻ Refresh</button>
     </header>
     <div className="comparison-axes">
       <AxisPicker name="X" fields={fields} axis={x} note={xMetric.note} runsDisabled={y.family === "runs"} onChange={setX} />
