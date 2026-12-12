@@ -118,7 +118,8 @@ profiles, conflicting edits, timeouts, both themes, live telemetry, sticky
 header, controls, Skip, log zoom/reset, Pareto, grouped bars, parameter differences,
 synchronized figures and curve/grid PNG exports.
 
-For a repeat run, use the training environment with pytest, aiohttp, PyTorch and
+The following checks require the local test and benchmark directories, which
+are excluded from Git. Use the training environment with pytest, aiohttp, PyTorch and
 matplotlib. Set `JIMMYTORCH_TEETH_TRAINER` to the external Trainer.py and add
 the parent of JimmyTorch to `PYTHONPATH` for the optional five Teeth cases.
 The browser workload needs Playwright resolvable by Node and Chromium installed.

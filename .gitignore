@@ -187,3 +187,8 @@ Runs
 Results
 
 Temps
+
+# Local benchmarks and test suites
+/benchmarks/
+/tests/
+/Training/ExperimentManager/frontend/tests/
