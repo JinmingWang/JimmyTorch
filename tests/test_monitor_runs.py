@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from Training.ExperimentManager import ExperimentLogger, RUN_DB_FILENAME, server, storage
+from Training.ExperimentManager import ExperimentLogger, RUN_DB_FILENAME, run_routes, server, storage
 from Training.ExperimentManager.comparison import comparison_rows
 from Training.ExperimentManager.ownership import RunBusy, exclusive_run, writer_active
 from Training.ExperimentManager.run_scanner import scan_run
@@ -62,14 +62,14 @@ os._exit(0)
 """, str(run)], env=dict(os.environ, CUDA_VISIBLE_DEVICES=""), check=True)
     assert not scan_run("D", "M", "A", tmp_path)["writer_active"]
     with patch("shutil.rmtree") as remove:
-        server._delete_inactive(run)
+        run_routes._delete_inactive(run)
         remove.assert_called_once()
     with closing(storage.open_db(str(run / RUN_DB_FILENAME))) as conn:
         conn.execute("DELETE FROM meta WHERE key='writer_protocol'")
         conn.commit()
     assert scan_run("D", "M", "A", tmp_path)["writer_active"]
     with patch("shutil.rmtree") as remove, pytest.raises(RunBusy):
-        server._delete_inactive(run)
+        run_routes._delete_inactive(run)
     remove.assert_not_called()
 
 

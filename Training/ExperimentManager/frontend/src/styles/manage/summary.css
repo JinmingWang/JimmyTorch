@@ -1,0 +1,182 @@
+/* ---- Summary panel ---- */
+
+.summary-empty {
+  padding: 2rem;
+  color: var(--text-dim);
+  text-align: center;
+  font-style: italic;
+}
+
+.summary-empty-inline { color: var(--text-dim); font-style: italic; }
+
+.summary-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  font-size: 0.85rem;
+}
+
+.summary-run {
+  overflow-wrap: anywhere;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.summary-run-title {
+  font-family: var(--font-mono);
+  color: var(--text-strong);
+  font-size: 1rem;
+}
+.summary-run-sub { color: var(--text-dim); font-family: var(--font-mono); font-size: 0.8rem; }
+
+.summary-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+.summary-actions button {
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.4rem 0.5rem;
+  cursor: pointer;
+  font-size: 0.8rem;
+  min-width: 0;
+  width: 100%;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.summary-actions button:hover { border-color: var(--cyan); color: var(--cyan); }
+.summary-actions button.btn-danger:hover { border-color: var(--red); color: var(--red); }
+.summary-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.summary-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-dim);
+  font-size: 0.72rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  margin-bottom: 0.4rem;
+}
+
+.summary-actions-inline { display: flex; gap: 0.25rem; }
+.summary-actions-inline button {
+  background: var(--cyan);
+  color: var(--bg-0);
+  border: none;
+  border-radius: 4px;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.72rem;
+  cursor: pointer;
+  font-weight: 700;
+}
+.summary-actions-inline button + button { background: var(--bg-3); color: var(--text); font-weight: 500; }
+
+.summary-panel textarea {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+.summary-panel textarea:focus { outline: none; border-color: var(--cyan); }
+
+.hparams-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.hparams-card {
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.45rem 0.6rem;
+  min-width: 0;
+}
+
+.hparams-card-title {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 0.3rem;
+}
+
+.hparams-card-value {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.4;
+}
+
+.mono { font-family: var(--font-mono); font-size: 0.8rem; }
+
+.summary-code {
+  background: var(--bg-3);
+  padding: 0.5rem;
+  border-radius: 6px;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+
+.summary-meta dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.15rem 0.6rem;
+  margin: 0;
+}
+.summary-meta dt { color: var(--text-dim); }
+.summary-meta dd { color: var(--text); margin: 0; word-break: break-all; }
+
+.confirm-dialog {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.5rem;
+  max-width: 460px;
+  color: var(--text);
+}
+.confirm-title { font-size: 1.05rem; color: var(--text-strong); margin-bottom: 0.5rem; }
+.confirm-body { font-size: 0.9rem; margin-bottom: 1rem; line-height: 1.5; }
+.confirm-body code { background: var(--bg-3); padding: 0.1rem 0.4rem; border-radius: 4px; }
+.confirm-error { color: var(--red); font-size: 0.8rem; margin-bottom: 0.5rem; }
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.confirm-actions button {
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.confirm-actions button.btn-danger { background: var(--red); color: white; border-color: transparent; font-weight: 700; }
+.confirm-actions button.btn-danger:hover { filter: brightness(1.1); }
+
+.btn-primary {
+  background: var(--cyan);
+  color: var(--bg-0);
+  border: none;
+  border-radius: 4px;
+  padding: 0.2rem 0.6rem;
+  cursor: pointer;
+  font-weight: 700;
+}

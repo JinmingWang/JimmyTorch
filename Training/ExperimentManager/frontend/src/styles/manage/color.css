@@ -1,0 +1,62 @@
+/* ---- Color picker ---- */
+
+.color-circle-wrap { position: relative; }
+
+.color-circle-btn {
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.color-picker-popover {
+  position: fixed;
+  z-index: 1000;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.color-picker-popover .react-colorful { width: 180px; height: 136px; }
+.color-picker-popover .react-colorful__saturation { height: 116px; }
+.color-picker-popover .react-colorful__hue { height: 14px; }
+
+.color-picker-presets {
+  display: grid;
+  grid-template-columns: repeat(6, 15px);
+  justify-content: center;
+  gap: 0.25rem;
+  margin-top: 0.4rem;
+}
+.color-picker-preset {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.28);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.color-picker-preset:hover,
+.color-picker-preset:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.color-picker-footer {
+  margin-top: 0.35rem;
+  display: flex;
+  gap: 0.25rem;
+}
+.color-picker-footer input {
+  flex: 1;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  padding: 0.15rem 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}

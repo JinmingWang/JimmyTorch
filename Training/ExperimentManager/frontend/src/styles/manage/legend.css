@@ -1,0 +1,88 @@
+/* Legend table */
+.curve-legend {
+  margin-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.4rem;
+}
+.curve-legend-scroll {
+  max-height: 140px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.curve-legend table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  table-layout: auto;
+}
+.curve-legend thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-1);
+  color: var(--text-dim);
+  text-align: left;
+  font-weight: 500;
+  padding: 0.2rem;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+.curve-legend tbody td {
+  color: var(--text);
+  padding: 0.15rem 0.2rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 6rem;
+}
+.curve-legend tbody tr:last-child td { border-bottom: none; }
+.curve-legend thead th + th,
+.curve-legend tbody td + td { border-left: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
+.curve-legend .col-swatch { width: 14px; padding-right: 0; padding-left: 0.35rem; }
+.curve-legend .col-value {
+  text-align: right;
+  color: var(--text-strong);
+  white-space: nowrap;
+  max-width: none;
+  width: 1%;
+  padding: 0.15rem 0.2rem;
+}
+.curve-legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+/* Context menu on right-click over a curve. */
+.curve-context-menu {
+  position: fixed;
+  z-index: 200;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.25rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  min-width: 180px;
+}
+.curve-context-menu button {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  text-align: left;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.curve-context-menu button:hover {
+  background: var(--bg-3);
+  color: var(--cyan);
+}

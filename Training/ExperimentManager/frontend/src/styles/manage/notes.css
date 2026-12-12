@@ -1,0 +1,52 @@
+.notes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 0.7rem;
+}
+.note-card {
+  min-height: 82px;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  padding: 0.7rem;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.note-card:hover { border-color: var(--cyan); }
+.note-card.expanded { grid-column: 1 / -1; cursor: default; }
+.note-card-title { margin: 0; font-size: 0.85rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-card-title-input,
+.note-card-content {
+  width: 100%;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  padding: 0.45rem 0.55rem;
+  font: inherit;
+}
+.note-card-title-row { display: flex; align-items: flex-start; gap: 0.55rem; margin-bottom: 0.55rem; }
+.note-card-title-input { min-width: 0; font-weight: 600; }
+.note-card-content { min-height: 180px; resize: vertical; line-height: 1.55; }
+.note-card-title-input:focus,
+.note-card-content:focus { outline: none; border-color: var(--cyan); }
+.note-add-card { display: grid; place-items: center; gap: 0.15rem; color: var(--text-dim); border-style: dashed; }
+.note-add-symbol { font-size: 1.35rem; line-height: 1; }
+.note-delete-btn {
+  border: 1px solid var(--red);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--red);
+  padding: 0.25rem 0.65rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+}
+.note-delete-btn:hover { background: color-mix(in srgb, var(--red) 12%, transparent); }
+.note-dialog-backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgba(0, 0, 0, 0.35); }
+.note-dialog { width: min(360px, 100%); background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; box-shadow: 0 14px 35px rgba(0, 0, 0, 0.28); }
+.note-dialog h3 { margin: 0; font-size: 1rem; }
+.note-dialog p { margin: 0.5rem 0 1rem; color: var(--text-dim); }
+.note-dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }

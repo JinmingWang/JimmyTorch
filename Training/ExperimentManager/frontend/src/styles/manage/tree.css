@@ -1,0 +1,120 @@
+/* ---- Tree view ---- */
+
+.tree-view { font-size: 0.85rem; }
+
+.tree-filter {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.tree-filter input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 0.35rem 0.5rem;
+  font-family: var(--font);
+}
+
+.tree-count {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.tree-empty {
+  padding: 1rem;
+  color: var(--text-dim);
+  text-align: center;
+  font-style: italic;
+}
+
+.tree-root,
+.tree-root ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tree-row:hover { background: var(--bg-3); }
+
+.tree-row-group {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.tree-row-group .tree-label-group { color: var(--text-strong); }
+
+.tree-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-node.selected > .tree-row {
+  background: rgba(85, 222, 208, 0.10);
+  outline: 1px solid rgba(85, 222, 208, 0.35);
+}
+
+.tree-node.live > .tree-row {
+  animation: livePulse 1.8s ease-in-out infinite;
+}
+
+.tree-run-tooltip {
+  position: fixed;
+  z-index: 1000;
+  min-width: 150px;
+  padding: 0.35rem 0.5rem;
+  pointer-events: none;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+@keyframes livePulse {
+  0%, 100% { background: rgba(85, 222, 208, 0.08); }
+  50% { background: rgba(85, 222, 208, 0.22); }
+}
+
+.tree-star {
+  color: var(--yellow);
+  margin-left: 0.25rem;
+}
+
+.tree-star-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 0.95rem;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+}
+.tree-star-btn:hover { background: var(--bg-3); color: var(--yellow); }
+.tree-star-btn.on { color: var(--yellow); }
+
+.tree-row > input,
+.tree-star-btn,
+.color-circle-wrap { flex: none; }

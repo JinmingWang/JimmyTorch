@@ -1,0 +1,85 @@
+/* ---- Curves ---- */
+
+.curve-grid-empty {
+  padding: 2rem;
+  text-align: center;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.curves-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.35rem;
+}
+
+.curves-toolbar-summary {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+.curve-section-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin: 0.9rem 0 0.5rem;
+  font-weight: 600;
+}
+
+.curve-section-toggle {
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  font-weight: inherit;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+}
+.curve-section-toggle:hover {
+  color: var(--text-strong);
+  background: color-mix(in srgb, var(--bg-3) 60%, transparent);
+}
+.curve-section-caret {
+  font-size: 0.75rem;
+  width: 12px;
+  display: inline-block;
+  text-align: center;
+  color: var(--text-dim);
+}
+.curve-section-label { flex: 0 1 auto; }
+.curve-section-toggle .curve-section-count { margin-left: 0.15rem; }
+
+.curve-section.collapsed .curve-section-header { margin-bottom: 0; }
+
+.curve-section-count {
+  background: var(--bg-3);
+  color: var(--text-dim);
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: none;
+}
+
+.curve-section-train  .curve-section-caret { color: var(--cyan); }
+.curve-section-eval   .curve-section-caret { color: var(--coral); }
+.curve-section-lr     .curve-section-caret { color: var(--yellow); }
+.curve-section-other  .curve-section-caret { color: var(--text-dim); }
+.curve-section-figures .curve-section-caret { color: var(--lime); }
+.curve-section-notes .curve-section-caret { color: var(--cyan); }

@@ -1,0 +1,95 @@
+.curve-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.curve-card {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Inline expand: card takes the full width of the curve grid section. */
+.curve-card.expanded {
+  grid-column: 1 / -1;
+}
+
+.curve-header {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.curve-title {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  color: var(--text-strong);
+  flex-shrink: 0;
+}
+
+.curve-live-pill {
+  background: color-mix(in srgb, var(--green) 22%, transparent);
+  color: var(--green);
+  border: 1px solid color-mix(in srgb, var(--green) 45%, transparent);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.curve-header-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.curve-btn {
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.2rem 0.55rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+.curve-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+
+.curve-plot-wrap {
+  position: relative;
+  width: 100%;
+  height: 240px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-2) 60%, transparent);
+  overflow: hidden;
+}
+[data-theme="light"] .curve-plot-wrap { background: #fff; }
+.curve-plot { position: absolute; inset: 0; }
+.curve-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 1rem;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+/* uPlot dark-theme overrides */
+.u-legend { color: var(--text-dim) !important; font-family: var(--font-mono); }
+.u-wrap { background: transparent !important; }
+
+/* Marker line and its "x = ..." label are drawn on the uPlot canvas via hooks.draw. */
