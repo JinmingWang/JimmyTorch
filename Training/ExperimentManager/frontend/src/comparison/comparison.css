@@ -8,6 +8,19 @@
 }
 .comparison-link { text-decoration: none; font-weight: 600; white-space: nowrap; }
 .comparison-link:hover, .comparison-panel select:hover { border-color: var(--cyan); }
+.comparison-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  background: color-mix(in srgb, var(--cyan) 70%, var(--text-strong));
+  color: var(--bg-1);
+  border-color: transparent;
+  padding: .65rem 1rem;
+  font-weight: 700;
+  box-shadow: 0 2px 5px #0002;
+}
+.comparison-entry:hover { background: color-mix(in srgb, var(--cyan) 52%, var(--text-strong)); }
+.comparison-entry:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .comparison-page .section-manage { padding: 0; background: transparent; border: 0; }
 .comparison-page .manage-tree { min-height: 12rem; max-height: 46vh; }
 .comparison-page .manage-summary { min-height: 6rem; overflow: auto; }
@@ -47,12 +60,25 @@
 .scatter-tip b { color: var(--text); font-weight: 500; }
 @media (max-width: 800px) {
   .comparison-page .comparison-panel { grid-row: 1; }
-  .comparison-page .app-header { align-items: start; flex-wrap: wrap; }
   .comparison-page .manage-layout { grid-template-columns: minmax(0, 1fr); }
   .comparison-page { padding: 1rem; }
 }
 @media (max-width: 600px) {
   .comparison-axes { grid-template-columns: minmax(0, 1fr); }
   .comparison-toolbar, .comparison-axes { padding-inline: .8rem; }
-  .app-header-right { flex-wrap: wrap; }
 }
+
+.bar-scroll { height: 100%; overflow: auto; }
+.bar-plot { display: block; }
+.bar-origin, .bar-divider { stroke: var(--text-dim); }
+.bar-label, .bar-value { fill: var(--text); font: 11px var(--font-mono); }
+.bar-value { font-weight: 600; }
+.bar-model { fill: var(--text-strong); font: 700 11px var(--font-mono); }
+.bar-run { cursor: pointer; outline: none; }
+.run-bar { stroke: #000; stroke-width: 1; shape-rendering: crispEdges; }
+.bar-run:hover .run-bar { filter: brightness(1.12); }
+.bar-run[aria-pressed="true"] .run-bar, .bar-run:focus-visible .run-bar {
+  outline: 2px solid var(--text-strong);
+  outline-offset: 2px;
+}
+.bar-run[aria-pressed="true"] .bar-label { fill: var(--text-strong); font-weight: bold; text-decoration: underline; }

@@ -1,3 +1,4 @@
+import { scale } from "./plotGeometry";
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
 export type PlotPoint = { key: string; name: string; path: string; color: string; x: number; y: number };
@@ -5,50 +6,6 @@ type Props = {
   points: PlotPoint[]; selected: string | null; xTitle: string; yTitle: string;
   onPick: (key: string) => void; onClear: () => void;
 };
-const compact = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 5 });
-function format(value: number) {
-  const v = Math.abs(value);
-  if (v !== 0 && (v < 0.001 || v >= 1e15)) return Number(value.toPrecision(5)).toExponential();
-  return compact.format(value);
-}
-
-// Work in normalized units so padding, tick spacing and interpolation also work
-// for very large values and for small learning rates.
-function scale(points: PlotPoint[], axis: "x" | "y", tickCount: number) {
-  let min = points[0][axis], max = min;
-  for (const point of points) {
-    min = Math.min(min, point[axis]);
-    max = Math.max(max, point[axis]);
-  }
-  const unit = Math.max(Math.abs(min), Math.abs(max)) || 1;
-  const lo = min / unit, hi = max / unit;
-  const padding = lo === hi ? 0.08 : (hi - lo) * 0.08;
-  const lower = lo - padding, upper = hi + padding;
-  const rawStep = (upper - lower) / tickCount;
-  const exponent = Math.floor(Math.log10(rawStep) + Math.log10(unit));
-  const stepUnit = Math.pow(10, Math.max(-323, exponent)) / unit || rawStep;
-  const multiple = [1, 2, 2.5, 5, 10].find((n) => n * stepUnit >= rawStep) ?? 10;
-  const step = multiple * stepUnit;
-  const first = Math.ceil(lower / step);
-  const stepValue = step * unit;
-  const ticks: { at: number; label: string }[] = [];
-  for (let i = 0; i <= tickCount + 1; i++) {
-    const n = (first + i) * step;
-    if (n > upper) break;
-    const value = n * unit;
-    if (Number.isFinite(value)) {
-      // Closely spaced metrics can share the same compact label.
-      const label = format(value) === format(value + stepValue) ? String(Number(value.toPrecision(14))) : format(value);
-      ticks.push({ at: (n - lower) / (upper - lower), label });
-    }
-  }
-  return {
-    ticks,
-    position: (v: number) => (v / unit - lower) / (upper - lower),
-    value: (t: number) => (lower + t * (upper - lower)) * unit,
-  };
-}
-
 export function ScatterPlot({ points, selected, xTitle, yTitle, onPick, onClear }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 640, height: 480 });
@@ -65,8 +22,8 @@ export function ScatterPlot({ points, selected, xTitle, yTitle, onPick, onClear 
   const left = size.width < 450 ? 64 : 84, top = 24;
   const width = Math.max(1, size.width - left - 28), height = Math.max(1, size.height - top - 68);
   const { xs, ys, dots } = useMemo(() => {
-    const xs = scale(points, "x", Math.max(2, Math.min(10, Math.floor(width / 100))));
-    const ys = scale(points, "y", Math.max(2, Math.min(10, Math.floor(height / 66))));
+    const xs = scale(points.map((p) => p.x), Math.max(2, Math.min(10, Math.floor(width / 100))));
+    const ys = scale(points.map((p) => p.y), Math.max(2, Math.min(10, Math.floor(height / 66))));
     const dots = points.map((p) => ({ ...p, cx: left + xs.position(p.x) * width,
       cy: top + (1 - ys.position(p.y)) * height }));
     return { xs, ys, dots };

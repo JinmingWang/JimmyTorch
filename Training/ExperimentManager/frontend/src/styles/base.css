@@ -81,7 +81,10 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+.app-header .brand, .app-header .theme-toggle { flex-shrink: 0; }
+
 .app-header-right {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -133,7 +136,16 @@ body {
   font-weight: 600;
 }
 
+@media (max-width: 800px) {
+  .app-header, .app-header-right { flex-wrap: wrap; }
+  .app-header-right { width: 100%; }
+  .app-header-right .run-tag { order: 1; max-width: 100%; }
+}
+
 .run-tag {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   padding: 0.35rem 0.75rem;
   background: var(--bg-2);
   border: 1px solid var(--border);

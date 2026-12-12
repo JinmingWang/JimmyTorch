@@ -55,11 +55,16 @@ export function Dashboard({ comparison = false }: { comparison?: boolean }) {
         </div>
         <div className="app-header-right">
           {!comparison && snapshot?.run && (
-            <div className="run-tag">
+            <div className="run-tag" title={[snapshot.run.dataset, snapshot.run.model, snapshot.run.run_name].join(" / ")}>
               {snapshot.run.dataset ?? "?"} / {snapshot.run.model ?? "?"} / {snapshot.run.run_name ?? "?"}
             </div>
           )}
-          <Link className="comparison-link" href={comparison ? "/" : "/compare"}>
+          <Link className={comparison ? "comparison-link" : "comparison-link comparison-entry"} href={comparison ? "/" : "/compare"}>
+            {!comparison && <svg width="19" height="19" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <rect x="2" y="9" width="4" height="9" rx="1" />
+              <rect x="8" y="2" width="4" height="16" rx="1" />
+              <rect x="14" y="6" width="4" height="12" rx="1" />
+            </svg>}
             {comparison ? "← Dashboard" : "Compare models →"}
           </Link>
           <ThemeToggle reload={!comparison} />
