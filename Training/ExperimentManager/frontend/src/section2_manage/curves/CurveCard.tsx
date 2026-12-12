@@ -8,6 +8,7 @@ import { effectiveColor, findRun, useUIStore } from "../../state/uiStore";
 import { useLiveStore } from "../../state/liveStore";
 import { computeRange, smoothSeries } from "./smooth";
 import { bucketDownsample } from "./downsample";
+import { applyView, logLimits, logYScale, type PlotView } from "./plotScales";
 import { GearPopover } from "./GearPopover";
 
 interface Props {
@@ -156,7 +157,7 @@ function UPlotWrap({
   // Interactive zoom/pan state kept in a ref so it survives data refreshes without any re-render.
   const scaleRef = useRef<{ x?: [number, number]; y?: [number, number] }>({});
   // Latest data-derived x/y ranges, used by Reset to snap back to the auto range.
-  const dataRangeRef = useRef<{ x: [number, number]; y: [number, number] }>({ x: [0, 1], y: [0, 1] });
+  const dataRangeRef = useRef<PlotView>({ x: [0, 1], y: null });
   // True while a mouse button is held down over the plot; blocks auto-refit during live refreshes.
   const mouseDownRef = useRef(false);
   // True when the user has zoomed/panned interactively; blocks auto-refit until Reset.
@@ -192,7 +193,7 @@ function UPlotWrap({
         data: [[]] as unknown as AlignedData,
         opts: null as Options | null,
         xRange: [0, 1] as [number, number],
-        yRange: [0, 1] as [number, number],
+        yRange: null,
       };
     }
     const stepSet = new Set<number>();
@@ -204,25 +205,25 @@ function UPlotWrap({
     const yArrays: (number | null)[][] = series.map(() => new Array(steps.length).fill(null));
     for (let i = 0; i < series.length; i++) {
       for (const p of series[i].points) {
-        if (logScale && p.value <= 0) continue;
+        if (logScale && (!Number.isFinite(p.value) || p.value <= 0)) continue;
         yArrays[i][stepIndex.get(p.step)!] = p.value;
       }
     }
     const data: AlignedData = [steps, ...yArrays] as AlignedData;
 
     const [xMinSet, xMaxSet] = xlim;
-    const [yMinSet, yMaxSet] = ylim;
+    const yLimits = logScale ? logLimits(ylim) : ylim;
+    const [yMinSet, yMaxSet] = yLimits;
     const xIsAuto = xMinSet == null && xMaxSet == null;
     const yIsAuto = yMinSet == null && yMaxSet == null;
 
     let seriesForY = series;
-    if (yIsAuto && !xIsAuto) {
+    if (!logScale && yIsAuto && !xIsAuto) {
       seriesForY = series.map((s) => ({
         ...s,
         points: s.points.filter((p) => (xMinSet == null || p.step >= xMinSet) && (xMaxSet == null || p.step <= xMaxSet)),
       }));
     }
-    if (logScale) seriesForY = seriesForY.map((s) => ({ ...s, points: s.points.filter((p) => p.value > 0) }));
     let seriesForX = series;
     if (xIsAuto && !yIsAuto) {
       seriesForX = series.map((s) => ({
@@ -231,12 +232,9 @@ function UPlotWrap({
       }));
     }
 
-    const yRange = computeRange(seriesForY.map((s) => s.points), ylim, "y");
+    // Linear padding can cross zero. Let uPlot refit log Y from the visible positive points.
+    const yRange = logScale ? null : computeRange(seriesForY.map((s) => s.points), ylim, "y");
     const xRange = computeRange(seriesForX.map((s) => s.points), xlim, "x");
-
-    const yScale: uPlot.Scale = logScale
-      ? { distr: 3 }
-      : {};
 
     const opts: Options = {
       width: size.w,
@@ -247,7 +245,7 @@ function UPlotWrap({
       },
       scales: {
         x: { time: false },
-        y: yScale,
+        y: logScale ? logYScale(yLimits) : {},
       },
       axes: [
         {
@@ -356,16 +354,7 @@ function UPlotWrap({
           if (yHasExplicit) scaleRef.current.y = undefined;
           queueMicrotask(() => {
             programmaticSetScaleRef.current++;
-            if (savedX) {
-              u.setScale("x", { min: savedX[0], max: savedX[1] });
-            } else {
-              u.setScale("x", { min: xRange[0], max: xRange[1] });
-            }
-            if (savedY) {
-              u.setScale("y", { min: savedY[0], max: savedY[1] });
-            } else if (!logScale) {
-              u.setScale("y", { min: yRange[0], max: yRange[1] });
-            }
+            applyView(u, { x: savedX ?? xRange, y: savedY ?? yRange });
             queueMicrotask(() => { programmaticSetScaleRef.current--; });
           });
         }],
@@ -375,9 +364,10 @@ function UPlotWrap({
           setCursorIdx((prev) => prev === idx ? prev : idx);
         }],
         setScale: [(u, key) => {
-          // Scale changes not caused by our own code count as user interaction (drag-zoom
-          // via uPlot's built-in select). Alt-pan sets hasUserZoomedRef on mousedown separately.
-          if (programmaticSetScaleRef.current === 0) hasUserZoomedRef.current = true;
+          // Initial scale hooks run before ready, potentially after the constructor returns.
+          // Only remember interactive changes, never the provisional or fitted ranges.
+          if (u.status === 0 || programmaticSetScaleRef.current > 0) return;
+          hasUserZoomedRef.current = true;
           if (key === "x" && u.scales.x.min != null && u.scales.x.max != null) {
             scaleRef.current.x = [u.scales.x.min as number, u.scales.x.max as number];
           } else if (key === "y" && u.scales.y.min != null && u.scales.y.max != null) {
@@ -386,11 +376,7 @@ function UPlotWrap({
         }],
       },
     };
-    // uPlot emits initial setScale hooks during construction. Treat those as setup,
-    // not a user zoom, so untouched live charts continue to follow appended points.
-    programmaticSetScaleRef.current++;
     const p = new uPlot(optsWithHooks, data, el);
-    programmaticSetScaleRef.current--;
     plotRef.current = p;
     justRebuiltRef.current = true;
 
@@ -414,10 +400,15 @@ function UPlotWrap({
         const dyPx = e.clientY - pan.startClientY;
         const overRect = over.getBoundingClientRect();
         const dataDx = (dxPx / overRect.width) * (pan.x1 - pan.x0);
-        const dataDy = (dyPx / overRect.height) * (pan.y1 - pan.y0);
+        const dy = dyPx / overRect.height;
         p.setScale("x", { min: pan.x0 - dataDx, max: pan.x1 - dataDx });
-        // Screen y is inverted from data y — dragging up should reveal higher values, so add dataDy.
-        p.setScale("y", { min: pan.y0 + dataDy, max: pan.y1 + dataDy });
+        // Translate in axis space so a log pan cannot cross zero.
+        const shift = logScale ? (pan.y1 / pan.y0) ** dy : (pan.y1 - pan.y0) * dy;
+        const min = logScale ? pan.y0 * shift : pan.y0 + shift;
+        const max = logScale ? pan.y1 * shift : pan.y1 + shift;
+        if ((!logScale || min > 0) && Number.isFinite(max) && min < max) {
+          p.setScale("y", { min, max });
+        }
         return;
       }
       const kind = nearLine(e.clientX, p);
@@ -488,10 +479,8 @@ function UPlotWrap({
     w.__curve_reset__[tag] = () => {
       scaleRef.current = {};
       hasUserZoomedRef.current = false;
-      const dr = dataRangeRef.current;
       programmaticSetScaleRef.current++;
-      p.setScale("x", { min: dr.x[0], max: dr.x[1] });
-      p.setScale("y", { min: dr.y[0], max: dr.y[1] });
+      applyView(p, dataRangeRef.current);
       queueMicrotask(() => { programmaticSetScaleRef.current--; });
     };
 
@@ -519,9 +508,12 @@ function UPlotWrap({
     const canRefit = !xHasExplicit && !yHasExplicit && !hasUserZoomedRef.current && !mouseDownRef.current;
     programmaticSetScaleRef.current++;
     p.setData(data, canRefit);
-    // uPlot skips its commit when setData receives false; rebuild the paths without
-    // changing scales so a preserved viewport still renders newly appended points.
-    if (!canRefit) p.redraw();
+    if (!canRefit) {
+      // redraw() resets automatic Y when rebuilding X. Keep the zoomed Y in the same commit.
+      p.redraw();
+      const y = scaleRef.current.y;
+      if (y) p.setScale("y", { min: y[0], max: y[1] });
+    }
     queueMicrotask(() => { programmaticSetScaleRef.current--; });
   }, [data]);  // eslint-disable-line react-hooks/exhaustive-deps
 

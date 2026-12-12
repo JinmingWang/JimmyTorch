@@ -201,7 +201,6 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
                                 <span className="tree-label">
                                   {runName}
                                 </span>
-                                <span className="tree-spacer" />
                                 <button
                                   type="button"
                                   className={`tree-star-btn${node.starred ? " on" : ""}`}

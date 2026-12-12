@@ -8,7 +8,11 @@
 }
 .manage-layout.sidebar-collapsed { grid-template-columns: 40px minmax(0, 1fr); }
 
-.manage-sidebar { display: grid; gap: 0.75rem; }
+.manage-sidebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
 .manage-sidebar.is-collapsed {
   min-height: 400px;
   padding: 0.3rem;
@@ -81,8 +85,8 @@
 }
 
 @media (max-width: 800px) {
-  .manage-layout { grid-template-columns: 1fr; }
-  .manage-layout.sidebar-collapsed { grid-template-columns: 1fr; }
+  .manage-layout,
+  .manage-layout.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
   .manage-tree, .manage-summary { max-height: 400px; }
   .curve-grid { grid-template-columns: 1fr; }
 }
@@ -100,6 +104,7 @@
 
 .tree-filter input {
   flex: 1;
+  min-width: 0;
   background: var(--bg-3);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -149,6 +154,7 @@
 
 .tree-label {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -202,7 +208,9 @@
 .tree-star-btn:hover { background: var(--bg-3); color: var(--yellow); }
 .tree-star-btn.on { color: var(--yellow); }
 
-.tree-spacer { flex: 0; }
+.tree-row > input,
+.tree-star-btn,
+.color-circle-wrap { flex: none; }
 
 /* ---- Color picker ---- */
 
@@ -791,6 +799,7 @@
 }
 
 .summary-run {
+  overflow-wrap: anywhere;
   padding-bottom: 0.5rem;
   border-bottom: 1px solid var(--border);
 }
