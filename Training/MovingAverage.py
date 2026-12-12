@@ -4,7 +4,8 @@ import torch
 class MovingAvg():
     def __init__(self, window_size: int):
         self.window_size = window_size
-        self.values = torch.zeros(window_size, dtype=torch.float32, device='cuda')
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.values = torch.zeros(window_size, dtype=torch.float32, device=device)
         self.idx = 0
         self.count = 0
 

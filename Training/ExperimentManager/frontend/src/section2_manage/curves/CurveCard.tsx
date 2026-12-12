@@ -310,6 +310,7 @@ function UPlotWrap({
     // Refs to track active interaction that must suppress uPlot's default drag-select.
     let drag: LineDrag | null = null;
     let pan: PanState | null = null;
+    let cursorVisible = false;
 
     // Compute range-line hit-test in data coordinates for correctness regardless of DPR.
     function nearLine(clientX: number, u: uPlot): "start" | "end" | null {
@@ -368,7 +369,7 @@ function UPlotWrap({
             queueMicrotask(() => { programmaticSetScaleRef.current--; });
           });
         }],
-        draw: [(u) => drawRangeOverlay(u, rangeRef.current)],
+        draw: [(u) => drawRangeOverlay(u, rangeRef.current, cursorVisible ? u.cursor.idx ?? null : null)],
         setCursor: [(u) => {
           const idx = u.cursor.idx ?? null;
           setCursorIdx((prev) => prev === idx ? prev : idx);
@@ -421,6 +422,14 @@ function UPlotWrap({
       }
       const kind = nearLine(e.clientX, p);
       over.style.cursor = kind ? "ew-resize" : "default";
+      cursorVisible = true;
+      p.redraw(false);
+    };
+
+    const onMouseLeave = () => {
+      cursorVisible = false;
+      setCursorIdx(null);
+      p.redraw(false);
     };
 
     const onMouseDown = (e: MouseEvent) => {
@@ -468,6 +477,7 @@ function UPlotWrap({
 
     // Use capture: true so our handlers see mousedown before uPlot's own cursor bindings.
     over.addEventListener("mousemove", onMouseMove);
+    over.addEventListener("mouseleave", onMouseLeave);
     over.addEventListener("mousedown", onMouseDown, true);
     window.addEventListener("mouseup", onMouseUp);
     over.addEventListener("contextmenu", onContextMenu);
@@ -487,6 +497,7 @@ function UPlotWrap({
 
     return () => {
       over.removeEventListener("mousemove", onMouseMove);
+      over.removeEventListener("mouseleave", onMouseLeave);
       over.removeEventListener("mousedown", onMouseDown, true);
       window.removeEventListener("mouseup", onMouseUp);
       over.removeEventListener("contextmenu", onContextMenu);
@@ -562,7 +573,11 @@ function UPlotWrap({
   );
 }
 
-function drawRangeOverlay(u: uPlot, r: { start: number | null; end: number | null }) {
+function drawRangeOverlay(
+  u: uPlot,
+  r: { start: number | null; end: number | null },
+  cursorIdx: number | null,
+) {
   const bbox = u.bbox;
   const ctx = u.ctx;
   const strong = cssVar("--text-strong", "#0c1913");
@@ -615,6 +630,8 @@ function drawRangeOverlay(u: uPlot, r: { start: number | null; end: number | nul
 
   if (r.start != null) drawLine(r.start, "S:");
   if (r.end != null) drawLine(r.end, "E:");
+  const cursorStep = cursorIdx != null ? (u.data[0] as number[])[cursorIdx] : null;
+  if (cursorStep != null) drawLine(cursorStep, "C:");
 }
 
 function LegendTable({
