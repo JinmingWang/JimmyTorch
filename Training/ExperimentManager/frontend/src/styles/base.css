@@ -483,3 +483,44 @@ body {
 .node-heading h3 { margin: 0; overflow-wrap: anywhere; }
 .node-heading span, .node-card > p { font-size: 12px; color: var(--text-dim); }
 .node-heading .node-stale { color: #b08028; }
+
+.history-line { margin-top: .35rem; color: var(--cyan); }
+.history-line svg { display: block; width: 100%; height: 26px; background: linear-gradient(transparent 48%, var(--border) 50%, transparent 52%); }
+.history-line span { color: var(--text-dim); font: .7rem var(--font-mono); }
+.accent-lime .history-line { color: var(--lime); }
+.gpu-card .history-line { margin: -.6rem 0 .5rem; display: flex; align-items: center; gap: 1rem; }
+.gpu-card .history-line svg { min-width: 0; height: 22px; }
+.gpu-card .history-line span { white-space: nowrap; }
+.training-strip {
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 35;
+  width: min(1240px, calc(100% - 24px)); padding: .75rem 1rem; border-radius: 10px;
+  display: flex; align-items: center; gap: 1rem; white-space: nowrap; cursor: pointer;
+  color: var(--text); background: var(--bg-1); border: 1px solid var(--border);
+  font: .79rem var(--font-mono); box-shadow: 0 4px 18px #0002;
+}
+.training-strip:hover { border-color: var(--cyan); }
+.training-strip strong { text-transform: capitalize; }
+.training-strip .reporting { color: var(--cyan); }
+.training-strip .strip-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.training-strip progress { width: 14%; height: 9px; accent-color: var(--cyan); }
+@media (max-width: 1080px) { .strip-step, .strip-gpu { display: none; } }
+@media (max-width: 750px) {
+  .strip-name, .strip-rate { display: none; }
+  .training-strip { gap: .55rem; font-size: .71rem; padding-inline: .65rem; justify-content: space-between; }
+}
+@media (max-width: 520px) { .strip-remaining { display: none; } }
+@media (max-width: 370px) { .training-strip progress { display: none; } }
+
+.save-problem {
+  position: fixed;
+  z-index: 9999;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 95vw;
+  padding: .75rem 1rem;
+  border-radius: .5rem;
+  color: white;
+  background: #872e28;
+}
+.save-problem button { margin-left: .75rem; cursor: pointer; }

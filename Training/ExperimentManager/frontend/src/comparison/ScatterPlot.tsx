@@ -1,12 +1,14 @@
+import { frontier, staircase, type Objectives } from "./analysis";
 import { scale } from "./plotGeometry";
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
 export type PlotPoint = { key: string; name: string; path: string; color: string; x: number; y: number };
 type Props = {
+  objectives: Objectives | null;
   points: PlotPoint[]; selected: string | null; xTitle: string; yTitle: string;
   onPick: (key: string) => void; onClear: () => void;
 };
-export function ScatterPlot({ points, selected, xTitle, yTitle, onPick, onClear }: Props) {
+export function ScatterPlot({ objectives, points, selected, xTitle, yTitle, onPick, onClear }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 640, height: 480 });
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
@@ -28,6 +30,15 @@ export function ScatterPlot({ points, selected, xTitle, yTitle, onPick, onClear 
       cy: top + (1 - ys.position(p.y)) * height }));
     return { xs, ys, dots };
   }, [points, width, height, left]);
+
+  const boundary = useMemo(() => {
+    if (!objectives) return null;
+    const corners = frontier(dots, objectives);
+    const worstX = objectives.x === "min" ? left + width : left;
+    const worstY = objectives.y === "min" ? top : top + height;
+    const path = staircase(corners, worstX, worstY);
+    return { corners, path, area: path + `V${worstY}Z` };
+  }, [dots, objectives, width, height, left]);
 
   function locate(event: PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -67,6 +78,11 @@ export function ScatterPlot({ points, selected, xTitle, yTitle, onPick, onClear 
       </g>)}
       <text className="scatter-title" x={left + width / 2} y={size.height - 14} textAnchor="middle">{xTitle}</text>
       <text className="scatter-title" transform={`translate(17 ${top + height / 2}) rotate(-90)`} textAnchor="middle">{yTitle}</text>
+      {boundary && <g pointerEvents="none" className="pareto">
+        <path d={boundary.area} fill="var(--cyan)" opacity=".12" />
+        <path d={boundary.path} fill="none" stroke="var(--cyan)" strokeWidth="2" />
+        {boundary.corners.map((d) => <circle key={d.key} cx={d.cx} cy={d.cy} r="9" fill="none" stroke="var(--cyan)" strokeWidth="2" />)}
+      </g>}
       {cross && <g className="scatter-cross">
         <line x1={cross.x} x2={cross.x} y1={top} y2={top + height} />
         <line y1={cross.y} y2={cross.y} x1={left} x2={left + width} />
@@ -90,6 +106,7 @@ export function ScatterPlot({ points, selected, xTitle, yTitle, onPick, onClear 
       {hover && <strong>{hover.name}</strong>}
       <div>X <b>{Number((hover?.x ?? xs.value((cross.x - left) / width)).toPrecision(10)).toString()}</b></div>
       <div>Y <b>{Number((hover?.y ?? ys.value(1 - (cross.y - top) / height)).toPrecision(10)).toString()}</b></div>
+      {hover && boundary && <div>{boundary.corners.some((p) => p.x === hover.x && p.y === hover.y) ? "On frontier" : "Dominated"}</div>}
       {stack.length > 1 && <small>{stack.length} runs here · click to cycle</small>}
     </div>}
   </div>;

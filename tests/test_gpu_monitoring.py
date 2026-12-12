@@ -195,7 +195,7 @@ def test_realBackgroundReportersAndReconnect(tmp_path, monkeypatch):
                 assert snapshot["run"]["id"] == "reporter-run"
                 assert snapshot["progress"]["overall"] == 1
                 assert len(snapshot["nodes"]) == 2
-                await http_client.post("/api/learning-rate", json={"learning_rate": 0.025})
+                await http_client.post("/api/learning-rate", json={"run_id": "reporter-run", "learning_rate": 0.025})
                 requested = None
                 for _ in range(100):
                     requested = run_client.consume_learning_rate_request()

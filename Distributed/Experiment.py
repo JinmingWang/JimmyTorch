@@ -12,6 +12,7 @@ from .Model import DistributedJimmyModel
 from .Dataset import DistributedJimmyDataset
 from .Sample import DistributedSampleCNN, DistributedMNISTDataset
 import uuid
+from contextlib import ExitStack
 
 
 class DistributedJimmyExperiment:
@@ -22,6 +23,7 @@ class DistributedJimmyExperiment:
 
     def __init__(self, comments: str, dir_name: str = None):
         self.profile_after_training = True
+        self.run_mode = "new"
         self.comments = comments
         self.dir_name = dir_name if dir_name is not None else datetime.now().strftime("%y%m%d_%H%M%S")
 
@@ -79,7 +81,7 @@ class DistributedJimmyExperiment:
         context = DistributedContext(backend=self.distributed_cfg["backend"],
                                      timeout_seconds=self.distributed_cfg["timeout_seconds"])
         exp_logger = None
-        trainer_started = False
+        outputs = ExitStack()
         try:
             self.dir_name = context.broadcastObject(self.dir_name)
             if context.is_primary:
@@ -89,7 +91,7 @@ class DistributedJimmyExperiment:
             if any(entry["local_world_size"] != context.local_world_size for entry in topology):
                 raise ValueError("All machines must use the same local worker count")
             config_signatures = context.gatherObjects((str(self.model_cfg), str(self.dataset_cfg),
-                str(self.lr_scheduler_cfg), self.constants, self.distributed_cfg))
+                str(self.lr_scheduler_cfg), self.constants, self.distributed_cfg, self.run_mode, checkpoint is not None))
             if any(signature != config_signatures[0] for signature in config_signatures):
                 raise ValueError("Experiment configurations must match on every rank")
             if not issubclass(self.model_cfg.cls, DistributedJimmyModel):
@@ -114,6 +116,8 @@ class DistributedJimmyExperiment:
                 eval_set = self.dataset_cfg.cls(set_name="eval", **dataset_args)
             context.runPrimary(buildValidation)
             model = context.runAll(lambda: self.model_cfg.build().to(context.device))
+            if self.run_mode == "resume" and checkpoint is None:
+                raise ValueError("Resuming a run requires a checkpoint")
             if checkpoint is not None:
                 context.runPrimary(lambda: model.loadFrom(checkpoint))
             context.runAll(model.initialize)
@@ -129,13 +133,12 @@ class DistributedJimmyExperiment:
 
             def prepareRun():
                 nonlocal exp_logger
-                os.makedirs(save_dir, exist_ok=True)
-                os.makedirs(log_dir, exist_ok=True)
+                exp_logger = outputs.enter_context(ExperimentLogger(
+                    log_dir, dataset_name, model_name, self.dir_name, mode=self.run_mode, save_dir=save_dir))
                 with open(os.path.join(log_dir, "model_arch.txt"), "w") as output_file:
                     output_file.write(str(model))
                 with open(os.path.join(log_dir, "comments.txt"), "w") as output_file:
                     output_file.write(self.comments)
-                exp_logger = ExperimentLogger(log_dir, dataset_name, model_name, self.dir_name)
                 exp_logger.set_comments(self.comments)
                 exp_logger.set_model_arch(str(model))
                 exp_logger.log_parameter_count(model)
@@ -155,16 +158,16 @@ class DistributedJimmyExperiment:
                                   distributed_seed=self.distributed_cfg["seed"], run_id=run_id, topology=topology)
             trainer_kwargs["progress_port"] = trainer_kwargs.pop("experiment_manager_server_port")
             trainer = context.runAll(lambda: self.trainer_type(**trainer_kwargs))
-            trainer_started = True
             trainer.start()
             if context.is_primary and self.profile_after_training:
                 record_model_profile(self.model_cfg, model, eval_set, log_dir, save_dir)
             return trainer
         except BaseException as error:
-            if exp_logger is not None and not trainer_started:
+            if exp_logger is not None:
                 exp_logger.close_with_error(str(error))
             raise
         finally:
+            outputs.close()
             context.close()
 
 

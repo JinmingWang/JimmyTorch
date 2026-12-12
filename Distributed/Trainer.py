@@ -124,6 +124,7 @@ class DistributedJimmyTrainer:
                     device_assignments=node_assignments,
                 )
                 pm.mark_learning_rate_applied(self.model.lr)
+                pm.set_status(STATUS_TRAINING)
                 if self.enable_tensorboard:
                     from Training.TensorBoardManager import TensorBoardManager
                     tags = self.model.train_loss_names + self.model.eval_loss_names + ["LR"]

@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { fetchComparison, type ComparisonRun, type Reduction } from "../api/rest";
+import { fetchComparison, type ComparisonRun } from "../api/rest";
 import { effectiveColor, findRun, iterRuns, keyOf, useUIStore } from "../state/uiStore";
 import { ScatterPlot, type PlotPoint } from "./ScatterPlot";
 import { BarPlot, type BarRun } from "./BarPlot";
 import type { Grouping } from "./plotGeometry";
+import { ParameterTable } from "./ParameterTable";
+import { useMetric, type NumericAxis } from "./useMetric";
+import type { Direction, Statistic } from "./analysis";
 import "./comparison.css";
 
 const measurementNames: Record<string, string> = {
@@ -15,36 +18,27 @@ const measurementNames: Record<string, string> = {
 };
 const families = { measurements: "Measurement", metrics: "Metric", hparams: "Hyperparameter" };
 type Family = keyof typeof families;
-type NumericAxis = { family: Family; field: string; reduction: Reduction };
+
 type Axis = NumericAxis | { family: "runs"; grouping: Grouping };
 type Fields = Record<Family, string[]>;
 
-type Chart =
-  | { kind: "scatter"; x: NumericAxis; y: NumericAxis; points: PlotPoint[] }
-  | { kind: "bars"; numeric: NumericAxis; grouping: Grouping; horizontal: boolean; runs: BarRun[] };
-
-function createChart(x: Axis, y: Axis): Chart {
-  if (x.family === "runs") {
-    if (y.family === "runs") throw new Error("Runs requires a numeric axis.");
-    return { kind: "bars", numeric: y, grouping: x.grouping, horizontal: false, runs: [] };
-  }
-  if (y.family === "runs") return { kind: "bars", numeric: x, grouping: y.grouping, horizontal: true, runs: [] };
-  return { kind: "scatter", x, y, points: [] };
-}
+const statistics: Record<Statistic, string> = {
+  last: "Last", lowest: "Lowest", highest: "Highest", step: "At step",
+  common: "Latest common step", mean: "Mean of last N", auc: "Area under curve",
+};
 
 function axisTitle(axis: NumericAxis) {
   if (axis.family === "measurements") return measurementNames[axis.field];
-  if (axis.family === "metrics" && axis.field) return `${axis.field} · ${axis.reduction}`;
+  if (axis.family === "metrics" && axis.field) {
+    const label = axis.reduction === "step" ? `Step ${axis.argument}` :
+      axis.reduction === "mean" ? `Mean of last ${axis.argument}` : statistics[axis.reduction];
+    return `${axis.field} · ${label}`;
+  }
   return axis.field;
 }
 
-function axisValue(run: ComparisonRun, axis: NumericAxis) {
-  if (axis.family === "metrics") return run.metrics[axis.field]?.[axis.reduction];
-  return run[axis.family][axis.field];
-}
-
-function AxisPicker({ name, axis, fields, runsDisabled, onChange }: {
-  name: string; axis: Axis; fields: Fields; runsDisabled: boolean; onChange: (axis: Axis) => void;
+function AxisPicker({ name, axis, fields, runsDisabled, note, onChange }: {
+  name: string; axis: Axis; fields: Fields; note: string; runsDisabled: boolean; onChange: (axis: Axis) => void;
 }) {
   return <fieldset className="axis-picker">
     <legend>{name} axis</legend>
@@ -71,9 +65,17 @@ function AxisPicker({ name, axis, fields, runsDisabled, onChange }: {
       </option>)}
     </select>}
     {axis.family === "metrics" && <select aria-label={`${name} statistic`} value={axis.reduction}
-      onChange={(event) => onChange({ ...axis, reduction: event.target.value as Reduction })}>
-      <option value="last">Last</option><option value="lowest">Lowest</option><option value="highest">Highest</option>
+      onChange={(event) => {
+        const reduction = event.target.value as Statistic;
+        onChange({ ...axis, reduction, argument: reduction === "mean" ? "10" : reduction === "step" ? "0" : undefined });
+      }}>
+      {Object.entries(statistics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
     </select>}
+    {axis.family === "metrics" && (axis.reduction === "mean" || axis.reduction === "step") &&
+      <label>{axis.reduction === "step" ? "Step" : "N"} <input type="number" min={axis.reduction === "step" ? 0 : 1}
+        aria-label={`${name} ${axis.reduction === "step" ? "step" : "count"}`}
+        value={axis.argument} onChange={(event) => onChange({ ...axis, argument: event.target.value })} /></label>}
+    {note && <small>{note}</small>}
   </fieldset>;
 }
 
@@ -86,15 +88,19 @@ export function Comparison({ highlighted, onPick, onClear }: {
 }) {
   const tree = useUIStore((s) => s.tree);
   const checked = useUIStore((s) => s.checkedKeys);
+  const [showFrontier, setShowFrontier] = useState(false);
+  const [xGoal, setXGoal] = useState<Direction>("min");
+  const [yGoal, setYGoal] = useState<Direction>("min");
   const [checkedOnly, setCheckedOnly] = useState(false);
   const [rows, setRows] = useState<ComparisonRun[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
-  const [refresh, setRefresh] = useState(0);
+  const refresh = useUIStore(s => s.refreshTick);
+  const setRefresh = useUIStore(s => s.bumpRefresh);
   const [chosenX, setX] = useState<Axis | null>(null);
   const [chosenY, setY] = useState<Axis | null>(null);
   // Reload on run creation, completion, or profile arrival. Frequent status/color updates need no rescan.
-  const membership = useMemo(() => tree && JSON.stringify(iterRuns(tree).map((r) => [keyOf(r), r.closed_at, r.has_profile])), [tree]);
+  const membership = useMemo(() => tree && JSON.stringify(iterRuns(tree).map((r) => [keyOf(r), r.created_at, r.closed_at, r.profile_revision, r.has_profile])), [tree]);
   useEffect(() => {
     if (membership === null) return;
     const controller = new AbortController();
@@ -123,32 +129,39 @@ export function Comparison({ highlighted, onPick, onClear }: {
     fields.hparams.length ? numericSetting : defaultAxis("metrics", fields.metrics[0] ?? ""));
   const y = chosenY ?? (metric ? defaultAxis("metrics", metric) :
     fields.hparams.length ? numericSetting : defaultAxis("measurements", available[1] ?? available[0] ?? "checkpoint_mib"));
-  const runs = checkedOnly ? rows.filter((row) => checked.has(keyOf(row))) : rows;
-  const chart = createChart(x, y);
+  // Status heartbeats may replace the checked Set without changing its membership.
+  const filter = checkedOnly ? JSON.stringify([...checked]) : "";
+  const runs = useMemo(() => {
+    if (!filter) return rows;
+    const keys = new Set<string>(JSON.parse(filter));
+    return rows.filter((row) => keys.has(keyOf(row)));
+  }, [filter, rows]);
+  const xMetric = useMetric(x.family === "runs" ? null : x, runs);
+  const yMetric = useMetric(y.family === "runs" ? null : y, runs);
+  const pending = xMetric.pending || yMetric.pending;
+  const points: PlotPoint[] = [];
+  const bars: BarRun[] = [];
   for (const row of runs) {
     const key = keyOf(row);
     const node = findRun(tree, key);
     if (!node) continue;
     const run = { key, name: row.run_name, path: node.path, color: effectiveColor(node) };
-    if (chart.kind === "scatter") {
-      const vx = axisValue(row, chart.x), vy = axisValue(row, chart.y);
-      if (Number.isFinite(vx) && Number.isFinite(vy)) chart.points.push({ ...run, x: vx, y: vy });
-    } else {
-      const value = axisValue(row, chart.numeric);
-      if (Number.isFinite(value)) chart.runs.push({ ...run, model: row.model, value });
-    }
+    const vx = xMetric.values.get(key), vy = yMetric.values.get(key);
+    if (vx != null && vy != null) points.push({ ...run, x: vx, y: vy });
+    else if (x.family === "runs" && vy != null) bars.push({ ...run, model: row.model, value: vy });
+    else if (y.family === "runs" && vx != null) bars.push({ ...run, model: row.model, value: vx });
   }
-  const plotted = chart.kind === "scatter" ? chart.points.length : chart.runs.length;
+  const plotted = points.length + bars.length;
   const missing = runs.length - plotted;
   const plotActions = { selected: highlighted, onPick, onClear };
-  const empty = error || (busy ? "Loading comparison…" : !rows.length ? "No runs to compare." :
+  const empty = error || (busy || pending ? "Loading comparison…" : !rows.length ? "No runs to compare." :
     !runs.length ? "Check runs in the tree to compare them." :
-    chart.kind === "bars" ? "No runs have a value for the selected field." : "No runs have values for both axes.");
+    x.family === "runs" || y.family === "runs" ? "No runs have a value for the selected field." : "No runs have values for both axes.");
 
   return <main className="comparison-panel">
     <header className="comparison-toolbar">
       <div><h1>Run comparison</h1>
-        <div className="comparison-count" role="status">{busy ? "Reading saved runs…" :
+        <div className="comparison-count" role="status">{busy || pending ? "Reading saved runs…" :
           `${plotted} of ${runs.length} runs plotted${missing ? ` · ${missing} missing axis values` : ""}`}</div>
       </div>
       <div className="comparison-actions">
@@ -156,17 +169,33 @@ export function Comparison({ highlighted, onPick, onClear }: {
           onChange={(e) => setCheckedOnly(e.target.value === "checked")}>
           <option value="all">All runs</option><option value="checked">Checked runs</option>
         </select>
-        <button className="curve-btn" onClick={() => setRefresh((n) => n + 1)} disabled={busy}>↻ Refresh</button>
+        <button className="curve-btn" onClick={() => setRefresh()} disabled={busy}>↻ Refresh</button>
       </div>
     </header>
     <div className="comparison-axes">
-      <AxisPicker name="X" fields={fields} axis={x} runsDisabled={y.family === "runs"} onChange={setX} />
-      <AxisPicker name="Y" fields={fields} axis={y} runsDisabled={x.family === "runs"} onChange={setY} />
+      <AxisPicker name="X" fields={fields} axis={x} note={xMetric.note} runsDisabled={y.family === "runs"} onChange={setX} />
+      <AxisPicker name="Y" fields={fields} axis={y} note={yMetric.note} runsDisabled={x.family === "runs"} onChange={setY} />
     </div>
+    {x.family !== "runs" && y.family !== "runs" && <div className="frontier-controls">
+      <label><input type="checkbox" role="switch" checked={showFrontier} onChange={(e) => setShowFrontier(e.target.checked)} /> Pareto frontier</label>
+      {showFrontier && <>
+        <label>X <select aria-label="X objective" value={xGoal} onChange={(e) => setXGoal(e.target.value as Direction)}>
+          <option value="min">Minimize</option><option value="max">Maximize</option>
+        </select></label>
+        <label>Y <select aria-label="Y objective" value={yGoal} onChange={(e) => setYGoal(e.target.value as Direction)}>
+          <option value="min">Minimize</option><option value="max">Maximize</option>
+        </select></label>
+        <span>Shaded area is dominated</span>
+      </>}
+    </div>}
     {error || !plotted ? <div className="comparison-empty">{empty}</div> :
-      chart.kind === "scatter" ?
-        <ScatterPlot points={chart.points} xTitle={axisTitle(chart.x)} yTitle={axisTitle(chart.y)} {...plotActions} /> :
-        <BarPlot runs={chart.runs} grouping={chart.grouping} horizontal={chart.horizontal}
-          title={axisTitle(chart.numeric)} {...plotActions} />}
+      x.family !== "runs" && y.family !== "runs" ?
+        <ScatterPlot points={points} xTitle={axisTitle(x)} yTitle={axisTitle(y)}
+          objectives={showFrontier ? { x: xGoal, y: yGoal } : null} {...plotActions} /> :
+      x.family === "runs" && y.family !== "runs" ?
+        <BarPlot runs={bars} grouping={x.grouping} horizontal={false} title={axisTitle(y)} {...plotActions} /> :
+      y.family === "runs" && x.family !== "runs" &&
+        <BarPlot runs={bars} grouping={y.grouping} horizontal title={axisTitle(x)} {...plotActions} />}
+    <ParameterTable runs={runs} onPick={onPick} />
   </main>;
 }

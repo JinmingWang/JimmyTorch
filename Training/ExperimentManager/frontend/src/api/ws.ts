@@ -1,3 +1,4 @@
+import { request } from "./request";
 import type { WsMessage } from "./types";
 
 export type WsConnectionState = "connecting" | "open" | "closed";
@@ -53,10 +54,10 @@ export function connectLiveWebSocket(opts: WsClientOptions): () => void {
   };
 }
 
-export async function postLearningRate(lr: number): Promise<void> {
-  await fetch("/api/learning-rate", {
+export async function postLearningRate(lr: number, runId: string): Promise<void> {
+  await request("/api/learning-rate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ learning_rate: lr }),
+    body: JSON.stringify({ learning_rate: lr, run_id: runId }),
   });
 }

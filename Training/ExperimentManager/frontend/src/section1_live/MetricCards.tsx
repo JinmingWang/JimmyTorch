@@ -1,3 +1,5 @@
+import { Sparkline } from "./Sparkline";
+import type { Sample } from "../state/telemetry";
 import type { GpuStats, NodeStats, Progress, SystemStats } from "../api/types";
 import { formatBytes, formatDuration, formatPercent, formatRate } from "../utils/format";
 
@@ -5,19 +7,20 @@ interface Props {
   progress: Progress;
   system: SystemStats;
   nodes?: NodeStats[];
+  samples?: Sample[];
 }
 
-export function MetricCards({ progress, system, nodes }: Props) {
+export function MetricCards({ progress, system, nodes, samples }: Props) {
   const cards = [
     { title: "Elapsed", value: formatDuration(progress.elapsed), accent: "cyan" },
     { title: "Remaining", value: formatDuration(progress.remaining), accent: "yellow" },
-    { title: "Throughput", value: formatRate(progress.rate), accent: "lime" },
+    { title: "Throughput", value: formatRate(progress.rate), accent: "lime", metric: "rate", format: formatRate },
     {
       title: nodes?.length ? "Primary CPU Memory" : "CPU Memory",
       value: system.cpu_mem_bytes != null && system.cpu_mem_total != null
         ? `${formatBytes(system.cpu_mem_bytes)} / ${formatBytes(system.cpu_mem_total)}`
         : system.cpu_mem_bytes != null ? formatBytes(system.cpu_mem_bytes) : "—",
-      accent: "cyan",
+      accent: "cyan", metric: "cpu", format: formatBytes,
     },
   ];
 
@@ -28,6 +31,7 @@ export function MetricCards({ progress, system, nodes }: Props) {
           <div key={card.title} className={`metric-card accent-${card.accent}`}>
             <div className="metric-title">{card.title}</div>
             <div className="metric-value">{card.value}</div>
+            {card.metric && <Sparkline samples={samples} metric={card.metric} format={card.format} />}
           </div>
         ))}
       </div>
@@ -37,15 +41,16 @@ export function MetricCards({ progress, system, nodes }: Props) {
             <span className={node.connected ? "" : "node-stale"}>{node.connected ? "Reporting" : node.received_at == null ? "Telemetry unavailable" : "Telemetry inactive / stale"}</span></div>
           <p>Training ranks {node.ranks.join(", ")} · CPU memory {node.system.cpu_mem_bytes != null && node.system.cpu_mem_total != null
             ? `${formatBytes(node.system.cpu_mem_bytes)} / ${formatBytes(node.system.cpu_mem_total)}` : "—"}</p>
-          <GpuCards system={node.system} />
+          <Sparkline samples={samples} metric={node.node_id + "/cpu"} format={formatBytes} />
+          <GpuCards system={node.system} samples={samples} prefix={node.node_id + "/"} />
         </section>)}
-      </div> : <GpuCards system={system} />}
+      </div> : <GpuCards system={system} samples={samples} />}
 
     </div>
   );
 }
 
-function GpuCards({ system }: { system: SystemStats }) {
+function GpuCards({ system, samples, prefix = "" }: { system: SystemStats; samples?: Sample[]; prefix?: string }) {
   let gpus: GpuStats[] | null = system.gpus ?? null;
   if (system.gpus === undefined && [system.gpu_util, system.gpu_mem_used, system.gpu_mem_total].some((value) => value != null)) {
     gpus = [{ id: "legacy", index: 0, name: null, utilization: system.gpu_util ?? null,
@@ -68,8 +73,10 @@ function GpuCards({ system }: { system: SystemStats }) {
               <div className="gpu-name">{gpu.name ?? "Device name unavailable"}</div>
               <div className="gpu-reading"><span>Utilization</span><strong>{gpu.utilization != null ? formatPercent(gpu.utilization, 0) : "—"}</strong></div>
               <progress aria-label={`GPU ${gpu.index} utilization`} max={100} value={Math.min(100, Math.max(0, gpu.utilization ?? 0))} className={gpu.utilization == null ? "is-unavailable" : ""} />
+              <Sparkline samples={samples} metric={prefix + gpu.index + "/util"} maximum={100} format={(n) => formatPercent(n, 1)} />
               <div className="gpu-reading"><span>Memory</span><strong>{gpu.memory_used != null && gpu.memory_total != null ? `${formatBytes(gpu.memory_used)} / ${formatBytes(gpu.memory_total)}` : "—"}</strong></div>
               <progress aria-label={`GPU ${gpu.index} memory`} max={100} value={Math.min(100, Math.max(0, memory_percent ?? 0))} className={memory_percent == null ? "is-unavailable" : ""} />
+              <Sparkline samples={samples} metric={prefix + gpu.index + "/mem"} format={formatBytes} />
             </article>;
           })}</div>}
       </section>

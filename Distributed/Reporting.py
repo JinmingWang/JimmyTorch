@@ -7,54 +7,15 @@ from Training.ExperimentManager.client import ExperimentManagerClient, _sampleSy
 
 class DistributedRunClient(ExperimentManagerClient):
     def __init__(self, *args, run_id, topology, **kwargs):
-        self.run_id = run_id
         self.topology = topology
-        self.registration_payload = None
-        self.registered = False
-        super().__init__(*args, **kwargs)
+        super().__init__(*args, run_id=run_id, **kwargs)
+
+    def _registration(self):
+        return dict(super()._registration(), topology=self.topology)
 
     def sampleSystem(self):
         # The local node reporter supplies primary-machine telemetry too.
         return {}
-
-    def _post_silently(self, path, payload):
-        if path != "/api/ingest/finish" and self._stop_event.is_set():
-            return None
-        payload = dict(payload, run_id=self.run_id)
-        if path == "/api/ingest/register":
-            payload["topology"] = self.topology
-            payload["telemetry_interval"] = self.refresh_interval
-        if path == "/api/ingest/update":
-            payload.pop("system", None)
-        if path == "/api/ingest/register":
-            self.registration_payload = payload
-            response = super()._post_silently(path, payload)
-            self.registered = response is not None
-            return response
-        if path == "/api/ingest/update" and not self.registered:
-            self.retryRegistration()
-        response = super()._post_silently(path, payload)
-        if path == "/api/ingest/update" and response is None:
-            # Recover after a server restart, but never reclaim a newer run.
-            self.retryRegistration()
-        return response
-
-    def retryRegistration(self):
-        if self._stop_event.is_set():
-            return
-        snapshot = super()._get_silently("/api/status")
-        if (not self._stop_event.is_set() and snapshot is not None
-                and not snapshot.get("run") and self.registration_payload):
-            response = super()._post_silently("/api/ingest/register", self.registration_payload)
-            self.registered = response is not None
-        elif snapshot and (snapshot.get("run") or {}).get("id") == self.run_id:
-            self.registered = True
-
-
-    def _get_silently(self, path):
-        if self._stop_event.is_set():
-            return None
-        return super()._get_silently(path + "?run_id=" + self.run_id)
 
 
 class NodeReporter:

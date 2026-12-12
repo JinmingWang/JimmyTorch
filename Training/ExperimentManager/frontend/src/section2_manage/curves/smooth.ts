@@ -5,7 +5,7 @@ export function smoothSeries(points: ScalarPoint[], factor: number): ScalarPoint
   if (factor <= 0 || points.length === 0) return points;
   const f = Math.min(0.99, factor);
   const out: ScalarPoint[] = new Array(points.length);
-  let ema = points[0].value;
+  let ema = 0;
   let debias = 0;
   for (let i = 0; i < points.length; i++) {
     ema = ema * f + points[i].value * (1 - f);
@@ -13,6 +13,15 @@ export function smoothSeries(points: ScalarPoint[], factor: number): ScalarPoint
     out[i] = { ...points[i], value: ema / Math.max(debias, 1e-9) };
   }
   return out;
+}
+
+// Count chart points, since the live log can contain hundreds of records per point.
+// Truncate before smoothing so hidden peaks cannot influence the visible range.
+export function visibleCurve(sampled: ScalarPoint[], skip: number, smoothing: number) {
+  return {
+    skipped: Math.min(skip, sampled.length),
+    points: smoothSeries(skip ? sampled.slice(skip) : sampled, smoothing),
+  };
 }
 
 export function computeRange(
@@ -31,6 +40,7 @@ export function computeRange(
     }
   }
   if (!isFinite(mn) || !isFinite(mx)) return [0, 1];
-  const pad = axis === "y" ? (mx - mn || 1) * 0.05 : 0;
+  // Skipping the start of a short run can leave a single step.
+  const pad = axis === "y" ? (mx - mn || 1) * 0.05 : mn === mx ? 1 : 0;
   return [lo ?? mn - pad, hi ?? mx + pad];
 }

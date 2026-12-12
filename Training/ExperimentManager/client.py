@@ -23,6 +23,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
+import uuid
 from typing import Any, List, Optional
 
 from .constants import DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT
@@ -126,6 +128,7 @@ class ExperimentManagerClient:
         run_name: str = "",
         run_dir: str = "",
         device_assignments: Optional[list] = None,
+        run_id: Optional[str] = None,
     ) -> None:
         if items_per_epoch <= 0:
             raise ValueError("items_per_epoch must be positive.")
@@ -134,6 +137,10 @@ class ExperimentManagerClient:
         if refresh_interval <= 0:
             raise ValueError("refresh_interval must be positive.")
 
+        self.run_id = run_id or uuid.uuid4().hex
+        self._received_command = None
+        self._consumed_command = None
+        self._applied_command = None
         self.device_assignments = device_assignments
         self.epochs = epochs
         self.steps_per_epoch = items_per_epoch
@@ -202,11 +209,16 @@ class ExperimentManagerClient:
     def mark_learning_rate_applied(self, learning_rate: float) -> None:
         with self._lock:
             self._applied_lr = float(learning_rate)
+            if self._consumed_command:
+                self._applied_command = self._consumed_command
+                self._consumed_command = None
 
     def consume_learning_rate_request(self) -> Optional[float]:
         """Return and clear the latest LR request (populated by the poller)."""
         with self._lock:
             lr = self._pending_lr
+            if lr is not None:
+                self._consumed_command = self._received_command
             self._pending_lr = None
             return lr
 
@@ -215,7 +227,9 @@ class ExperimentManagerClient:
 
     def snapshot(self) -> dict:
         # Slow/failed device queries must not hold the lock used by trainer updates.
-        system_stats = self.sampleSystem()
+        return self._snapshot(self.sampleSystem())
+
+    def _snapshot(self, system_stats):
         with self._lock:
             elapsed = max(0.0, time.time() - self.start_time)
             rate = self.overall_progress / elapsed if elapsed > 0 else 0.0
@@ -224,6 +238,7 @@ class ExperimentManagerClient:
                 "status": self._status,
                 "connected": self._server_reachable,
                 "run": {
+                    "id": self.run_id,
                     "dataset": self.dataset_name,
                     "model": self.model_name,
                     "run_name": self.run_name,
@@ -245,6 +260,7 @@ class ExperimentManagerClient:
                 "custom_fields": list(self.custom_fields),
                 "learning_rate": {
                     "applied": self._applied_lr,
+                    "applied_command": self._applied_command,
                     "pending": self._pending_lr,
                 },
                 "system": system_stats,
@@ -255,57 +271,69 @@ class ExperimentManagerClient:
             return
         self._closed = True
         self._stop_event.set()
-        # One last best-effort finish ping.
-        self._post_silently("/api/ingest/finish", {
-            "run_dir": self.run_dir,
-            "status": self._status if self._status in ("error", "done") else "done",
-        })
         if self._reporter_thread is not None:
             self._reporter_thread.join(timeout=2.0)
+        # One atomic final snapshot, even when a short job finishes between polls.
+        # Retain the last reported device stats without another blocking probe.
+        final = self._snapshot({})
+        self._post_silently("/api/ingest/finish", {
+            "run_id": self.run_id, "run_dir": self.run_dir,
+            "status": "error" if final["status"] == "error" else "done",
+            "progress": final["progress"], "metrics": final["metrics"],
+            "learning_rate": final["learning_rate"],
+        })
 
-    # ---------- internals ----------
+    def _registration(self):
+        return {
+            "run_id": self.run_id, "telemetry_interval": self.refresh_interval,
+            "dataset": self.dataset_name, "model": self.model_name,
+            "run_name": self.run_name, "run_dir": self.run_dir,
+            "epochs": self.epochs, "steps_per_epoch": self.steps_per_epoch,
+            "total_steps": self.total_steps, "custom_fields": self.custom_fields,
+            "start_time": self.start_time, "acknowledge_lr": True,
+        }
 
     def _register_and_start(self) -> None:
-        payload = {
-            "dataset": self.dataset_name,
-            "model": self.model_name,
-            "run_name": self.run_name,
-            "run_dir": self.run_dir,
-            "epochs": self.epochs,
-            "steps_per_epoch": self.steps_per_epoch,
-            "total_steps": self.total_steps,
-            "custom_fields": list(self.custom_fields),
-            "start_time": self.start_time,
-        }
-        self._post_silently("/api/ingest/register", payload)
+        self._post_silently("/api/ingest/register", self._registration())
         self._reporter_thread = threading.Thread(
             target=self._reporter_loop, name="ExpManagerClientReporter", daemon=True
         )
         self._reporter_thread.start()
         print(f"ExperimentManager client: reporting to {self._base_url}")
 
+    def _report_once(self):
+        snap = self.snapshot()
+        if self._stop_event.is_set() or snap["status"] in ("done", "error"):
+            return
+        payload = {key: snap[key] for key in ("status", "progress", "metrics", "learning_rate")}
+        payload.update(run_id=self.run_id, run_dir=self.run_dir)
+        if snap["system"]:
+            payload["system"] = snap["system"]
+        response = self._post_silently("/api/ingest/update", payload)
+        if self._stop_event.is_set():
+            return
+        if response is None:
+            # Check ownership atomically on the server, including concurrent reconnects.
+            self._post_silently("/api/ingest/register", dict(self._registration(), reconnect=True))
+            return
+        if response.get("pending_lr") is None:
+            return
+        query = urllib.parse.urlencode({"run_id": self.run_id})
+        command = self._get_silently("/api/live/learning-rate?" + query)
+        if command and command.get("pending") is not None:
+            with self._lock:
+                token = command.get("command")
+                if token is None or token != self._received_command:
+                    self._pending_lr = float(command["pending"])
+                    self._received_command = token
+
     def _reporter_loop(self) -> None:
         while not self._stop_event.is_set():
-            snap = self.snapshot()
-            update_payload = {
-                "run_dir": self.run_dir,
-                "status": snap["status"],
-                "progress": snap["progress"],
-                "metrics": snap["metrics"],
-                "learning_rate": snap["learning_rate"],
-                "system": snap["system"],
-            }
-            resp = self._post_silently("/api/ingest/update", update_payload)
-            pending_lr = None
-            if isinstance(resp, dict):
-                pending_lr = resp.get("pending_lr")
-            # Also fetch explicitly in case an update failed but LR arrived.
-            fetched = self._get_silently("/api/live/learning-rate")
-            if isinstance(fetched, dict) and fetched.get("pending") is not None:
-                pending_lr = fetched["pending"]
-            if pending_lr is not None:
-                with self._lock:
-                    self._pending_lr = float(pending_lr)
+            try:
+                self._report_once()
+            except Exception:
+                # Device and transport failures must not terminate future reporting.
+                self._server_reachable = False
             self._stop_event.wait(self.refresh_interval)
 
     def _post_silently(self, path: str, payload: dict) -> Optional[dict]:

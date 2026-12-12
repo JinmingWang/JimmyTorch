@@ -1,12 +1,14 @@
 """ExperimentLogger — the training-side writer for a single run's SQLite log."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import json
 import os
 import time
 from typing import Any, Optional
 
 from . import storage
+from .ownership import prepare_directories
 from .constants import (
     RUN_DB_FILENAME,
     STATUS_DONE,
@@ -28,6 +30,9 @@ class ExperimentLogger:
         dataset_name: str,
         model_name: str,
         run_name: str,
+        *,
+        mode: str = "new",
+        save_dir: Optional[str] = None,
     ) -> None:
         self._started = time.monotonic()
         self._last_training_step = None
@@ -36,19 +41,49 @@ class ExperimentLogger:
         self.model_name = model_name
         self.run_name = run_name
 
-        os.makedirs(run_dir, exist_ok=True)
+        self._closed = False
+        self._managed = False
+        self._locks = ExitStack()
+        self.step_offset = 0
         self._db_path = os.path.join(run_dir, RUN_DB_FILENAME)
-        self._conn = storage.open_db(self._db_path)
-        storage.init_run_schema(self._conn)
+        try:
+            prepare_directories(self._locks, run_dir, save_dir, mode)
+            self._conn = storage.open_db(self._db_path)
+            self._initialize(mode)
+        except BaseException:
+            if hasattr(self, "_conn"):
+                self._conn.close()
+            self._locks.close()
+            raise
 
-        storage.set_meta(self._conn, "dataset_name", dataset_name)
-        storage.set_meta(self._conn, "model_name", model_name)
-        storage.set_meta(self._conn, "run_name", run_name)
-        if storage.get_meta(self._conn, "created_at") is None:
-            storage.set_meta(self._conn, "created_at", str(time.time()))
-        storage.set_meta(self._conn, "updated_at", str(time.time()))
-        storage.set_meta(self._conn, "status", STATUS_IDLE)
-        storage.set_meta(self._conn, "iterations_per_second", "")
+    def _initialize(self, mode):
+        conn = self._conn
+        storage.init_run_schema(conn)
+        if mode == "resume":
+            self.step_offset = max(conn.execute(f"SELECT COALESCE(MAX(step),0) FROM {table}").fetchone()[0]
+                                   for table in ("scalars", "figures"))
+        now = str(time.time())
+        with conn:
+            conn.execute("DELETE FROM meta WHERE key IN ('closed_at','error_message','model_profile')")
+            fields = dict(dataset_name=self.dataset_name, model_name=self.model_name, run_name=self.run_name,
+                          created_at=storage.get_meta(conn, "created_at") or now, updated_at=now,
+                          status=STATUS_IDLE, iterations_per_second="", writer_protocol="lock-v1",
+                          step_offset=str(self.step_offset))
+            conn.executemany("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", fields.items())
+
+    def __enter__(self):
+        # Experiments also hold the lease across initialization and post-training profiling.
+        self._managed = True
+        return self
+
+    def __exit__(self, kind, error, traceback):
+        try:
+            if error is None:
+                self.close()
+            else:
+                self.close_with_error(str(error))
+        finally:
+            self._locks.close()
 
     # ---------- scalars ----------
 
@@ -56,7 +91,7 @@ class ExperimentLogger:
         v = self._coerce(value)
         if v is None:
             return
-        storage.record_scalar(self._conn, tag, int(step), v)
+        storage.record_scalar(self._conn, tag, self.step_offset + int(step), v)
         self._touch()
 
     def log_scalars(self, step: int, **values: float) -> None:
@@ -69,7 +104,7 @@ class ExperimentLogger:
                 cleaned[k] = coerced
         if not cleaned:
             return
-        storage.record_scalars_batch(self._conn, int(step), cleaned)
+        storage.record_scalars_batch(self._conn, self.step_offset + int(step), cleaned)
         if "LR" in cleaned:
             self._last_training_step = int(step)
         self._touch()
@@ -94,7 +129,7 @@ class ExperimentLogger:
         buf = io.BytesIO()
         fig.savefig(buf, format="png", bbox_inches="tight")
         blob = buf.getvalue()
-        storage.record_figure(self._conn, tag, int(step), blob, mime="image/png")
+        storage.record_figure(self._conn, tag, self.step_offset + int(step), blob, mime="image/png")
         self._touch()
 
     # ---------- metadata ----------
@@ -136,23 +171,28 @@ class ExperimentLogger:
     # ---------- lifecycle ----------
 
     def close(self, final_status: str = STATUS_DONE) -> None:
-        try:
-            elapsed = time.monotonic() - self._started
-            if final_status == STATUS_DONE and self._last_training_step and elapsed > 0:
-                storage.set_meta(self._conn, "iterations_per_second", str(self._last_training_step / elapsed))
-            storage.set_meta(self._conn, "status", final_status)
-            storage.set_meta(self._conn, "closed_at", str(time.time()))
-        finally:
-            self._conn.close()
+        self._finish(final_status, "")
 
     def close_with_error(self, message: str = "") -> None:
+        self._finish(STATUS_ERROR, message)
+
+    def _finish(self, status, message):
+        if self._closed:
+            return
+        self._closed = True
         try:
-            storage.set_meta(self._conn, "status", STATUS_ERROR)
+            elapsed = time.monotonic() - self._started
+            fields = {"status": status, "closed_at": str(time.time())}
+            if status == STATUS_DONE and self._last_training_step and elapsed > 0:
+                fields["iterations_per_second"] = str(self._last_training_step / elapsed)
             if message:
-                storage.set_meta(self._conn, "error_message", message)
-            storage.set_meta(self._conn, "closed_at", str(time.time()))
+                fields["error_message"] = message
+            with self._conn:
+                self._conn.executemany("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", fields.items())
         finally:
             self._conn.close()
+            if not self._managed:
+                self._locks.close()
 
     # ---------- internals ----------
 

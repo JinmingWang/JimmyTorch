@@ -1,7 +1,8 @@
+import { figuresFor, useRevision } from "../../state/runData";
 import { useEffect, useState } from "react";
 import type { RunNode } from "../../api/rest";
-import { fetchFigureIndex, figureBlobUrl } from "../../api/rest";
-import { effectiveColor, useUIStore } from "../../state/uiStore";
+import { figureBlobUrl } from "../../api/rest";
+import { effectiveColor, keyOf } from "../../state/uiStore";
 
 interface Props {
   tag: string;
@@ -11,16 +12,15 @@ interface Props {
 
 export function FigureCard({ tag, node, onFullscreen }: Props) {
   const [step, setStep] = useState<number | null>(null);
-  const refreshTick = useUIStore((s) => s.refreshTick);
+  const revision = useRevision([keyOf(node)]);
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
-      const idx = await fetchFigureIndex(node.dataset, node.model, node.run_name, tag);
+    void figuresFor(node, tag).then(({entries}) => {
       if (cancelled) return;
-      if (idx.entries.length > 0) setStep(idx.entries[idx.entries.length - 1].step);
-    })();
+      setStep(entries.at(-1)?.step ?? null);
+    }).catch(() => {});
     return () => { cancelled = true; };
-  }, [tag, node, refreshTick]);
+  }, [tag, revision]);
   return (
     <div className="figure-card" onClick={onFullscreen}>
       <div className="figure-card-header">

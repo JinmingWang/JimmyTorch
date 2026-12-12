@@ -1,9 +1,8 @@
+import { readSettings, saveGlobalSettings } from "./saves";
 import { create } from "zustand";
 import type { RunNode, TreeResponse } from "../api/rest";
 import {
-  fetchGlobalSettings,
   fetchTree,
-  saveGlobalSettings,
 } from "../api/rest";
 
 export interface RunKey { dataset: string; model: string; run_name: string; }
@@ -29,6 +28,7 @@ interface UIState {
 
   // Curve card UI persisted globally, keyed by tag.
   smoothing: Record<string, number>;
+  skipInitial: Record<string, number>;
   xlim: Record<string, [number | null, number | null]>;
   ylim: Record<string, [number | null, number | null]>;
   logScale: Record<string, boolean>;
@@ -44,6 +44,8 @@ interface UIState {
 
   // Bumped when the user clicks the manual refresh button. Not persisted.
   refreshTick: number;
+  pollTick: number;
+  poll: () => void;
 
   loadTree: () => Promise<void>;
   applyTreeUpdate: (t: TreeResponse) => void;
@@ -57,6 +59,7 @@ interface UIState {
 
   setTheme: (t: "light" | "dark") => Promise<void>;
 
+  setSkipInitial: (tag: string, count: number) => void;
   setSmoothing: (tag: string, v: number) => void;
   setXlim: (tag: string, min: number | null, max: number | null) => void;
   setYlim: (tag: string, min: number | null, max: number | null) => void;
@@ -71,6 +74,7 @@ interface UIState {
 
 const SETTINGS_KEY_CHECKED = "tree.checked";
 const SETTINGS_KEY_THEME = "theme";
+const SETTINGS_KEY_SKIP_INITIAL = "curves.skipInitial";
 const SETTINGS_KEY_SMOOTHING = "curves.smoothing";
 const SETTINGS_KEY_XLIM = "curves.xlim";
 const SETTINGS_KEY_YLIM = "curves.ylim";
@@ -92,6 +96,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   checkedKeys: new Set(),
   theme: "light",
   smoothing: {},
+  skipInitial: {},
   xlim: {},
   ylim: {},
   logScale: {},
@@ -101,6 +106,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   sectionCollapsed: {},
   expandedTag: null,
   refreshTick: 0,
+  pollTick: 0,
+  poll: () => set(s => ({ pollTick: s.pollTick + 1 })),
 
   async loadTree() {
     const t = await fetchTree();
@@ -124,13 +131,13 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({
       tree: t,
       loadedTree: true,
-      checkedKeys: pruned,
+      checkedKeys: pruned.size === currentChecked.size ? currentChecked : pruned,
       selectedKey: selected && currentKeys.has(selected) ? selected : null,
     });
   },
 
   async loadGlobalSettings() {
-    const s = await fetchGlobalSettings();
+    const s = await readSettings();
     const checked = new Set<string>(
       Array.isArray(s[SETTINGS_KEY_CHECKED]) ? (s[SETTINGS_KEY_CHECKED] as string[]) : [],
     );
@@ -139,6 +146,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({
       checkedKeys: checked,
       theme,
+      skipInitial: (s[SETTINGS_KEY_SKIP_INITIAL] as Record<string, number>) ?? {},
       smoothing: (s[SETTINGS_KEY_SMOOTHING] as Record<string, number>) ?? {},
       xlim: (s[SETTINGS_KEY_XLIM] as Record<string, [number | null, number | null]>) ?? {},
       ylim: (s[SETTINGS_KEY_YLIM] as Record<string, [number | null, number | null]>) ?? {},
@@ -186,6 +194,12 @@ export const useUIStore = create<UIState>((set, get) => ({
     await saveGlobalSettings({ [SETTINGS_KEY_THEME]: t });
   },
 
+  setSkipInitial(tag, count) {
+    const next = { ...get().skipInitial, [tag]: count };
+    set({ skipInitial: next });
+    void saveGlobalSettings({ [SETTINGS_KEY_SKIP_INITIAL]: next });
+  },
+
   setSmoothing(tag, v) {
     const next = { ...get().smoothing, [tag]: v };
     set({ smoothing: next });
@@ -226,14 +240,16 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
 
   resetCurveSettings(tag) {
+    const nextSkip = { ...get().skipInitial }; delete nextSkip[tag];
     const nextSm = { ...get().smoothing }; delete nextSm[tag];
     const nextX = { ...get().xlim }; delete nextX[tag];
     const nextY = { ...get().ylim }; delete nextY[tag];
     const nextLog = { ...get().logScale }; delete nextLog[tag];
     const nextRS = { ...get().rangeStart }; delete nextRS[tag];
     const nextRE = { ...get().rangeEnd }; delete nextRE[tag];
-    set({ smoothing: nextSm, xlim: nextX, ylim: nextY, logScale: nextLog, rangeStart: nextRS, rangeEnd: nextRE });
+    set({ skipInitial: nextSkip, smoothing: nextSm, xlim: nextX, ylim: nextY, logScale: nextLog, rangeStart: nextRS, rangeEnd: nextRE });
     void saveGlobalSettings({
+      [SETTINGS_KEY_SKIP_INITIAL]: nextSkip,
       [SETTINGS_KEY_SMOOTHING]: nextSm,
       [SETTINGS_KEY_XLIM]: nextX,
       [SETTINGS_KEY_YLIM]: nextY,

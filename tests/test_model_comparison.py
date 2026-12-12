@@ -114,3 +114,16 @@ def test_profile_uses_one_example_and_restores_profiler_after_forward_error(tmp_
             values = comparison_rows(tmp_path, {"data": {"model": ["run"]}})[0]["measurements"]
             assert values["forward_macs"] == 6 and values["parameters"] == 8
             assert values["checkpoint_mib"] == 7 / 1024**2 and values["iterations_per_second"] > 0
+
+
+def test_normalization_for_comparison_and_table():
+    from Training.ExperimentManager.comparison import normalize_hparams, _numeric_hparams
+    old = "Config of M: {'a.b': 3, 'a': {'b': 4}, 'cls': <class 'models.X'>}"
+    new = "-- M Config --\na: {'b': 4}\noptimizer: Adam (\n  lr: 0.02\n)\nwidth: 32"
+    normalized = normalize_hparams({"old": old, "new": new})
+    assert normalized["old"]["(type)"] == normalized["new"]["(type)"] == "M"
+    assert normalized["old"]["cls"] == "models.X"
+    assert normalized["new"]["optimizer"] == "Adam (\n  lr: 0.02\n)"
+    assert "width" not in normalized["old"]
+    assert _numeric_hparams({"old": old, "new": new}) == _numeric_hparams(normalized) == {
+        r"old.a\.b": 3, "old.a.b": 4, "new.a.b": 4, "new.width": 32}

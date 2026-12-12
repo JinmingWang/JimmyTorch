@@ -82,3 +82,35 @@
   outline-offset: 2px;
 }
 .bar-run[aria-pressed="true"] .bar-label { fill: var(--text-strong); font-weight: bold; text-decoration: underline; }
+
+.axis-picker label, .frontier-controls, .parameter-panel { font-size: .81rem; }
+.axis-picker label { display: flex; align-items: center; gap: .4rem; }
+.axis-picker small { flex-basis: 100%; color: var(--text-dim); font-size: .76rem; }
+.axis-picker input { width: 7rem; padding: .42rem; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--bg-2); }
+.frontier-controls { display: flex; flex-wrap: wrap; gap: .7rem 1rem; padding: 0 1.4rem .85rem; align-items: center; }
+.frontier-controls label, .parameter-panel label { display: inline-flex; gap: .4rem; align-items: center; cursor: pointer; }
+.frontier-controls select { padding: .3rem; }
+.frontier-controls span { color: var(--text-dim); }
+.frontier-controls span::before { content: ""; display: inline-block; width: 1rem; height: .65rem; background: color-mix(in srgb,var(--cyan) 15%, transparent); border: 1px solid var(--cyan); margin-right: .4rem; }
+.frontier-controls input { appearance: none; margin: 0; width: 2rem; height: 1.15rem; background: var(--text-dim); border-radius: 1rem; cursor: pointer; padding: .15rem; }
+.frontier-controls input::before { content: ""; display: block; border-radius: 50%; width: .85rem; height: .85rem; background: var(--bg-1); }
+.frontier-controls input:checked { background: var(--cyan); }
+.frontier-controls input:checked::before { transform: translateX(.85rem); }
+.parameter-panel { border-top: 1px solid var(--border); }
+.parameter-panel h2 { margin: 0; color: var(--text-strong); font-size: 1.1rem; }
+.parameter-panel p { padding: .6rem 1.4rem; }
+.parameter-panel input { accent-color: var(--cyan); }
+.parameter-scroll { overflow: auto; max-height: 55vh; }
+.parameter-panel table { border-spacing: 0; width: 100%; font-size: .78rem; }
+.parameter-panel td, .parameter-panel th { min-width: 11rem; max-width: 17rem; text-align: left; vertical-align: top; padding: .7rem; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.parameter-panel td { white-space: pre-wrap; font-family: var(--font-mono); }
+.parameter-panel th { position: sticky; background: var(--bg-2); z-index: 1; }
+.parameter-panel tr th:first-child { left: 0; min-width: min(12rem,35vw); border-right: 1px solid var(--border); }
+.parameter-panel thead th { top: 0; }
+.parameter-panel thead th:first-child { z-index: 2; }
+.parameter-panel th button { background: transparent; color: var(--text); border: none; text-align: left; padding: 0; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.parameter-panel th button:hover { text-decoration: underline; }
+.parameter-panel th span, .parameter-panel small { display: block; color: var(--text-dim); margin-bottom: .3rem; font-weight: normal; }
+.parameter-panel th i { display: inline-block; height: .6rem; width: .6rem; border-radius: 50%; margin-right: .35rem; }
+.parameter-panel .different { background: color-mix(in srgb, var(--cyan) 12%, transparent); font-weight: 600; }
+.parameter-panel .changed th { box-shadow: inset 3px 0 var(--cyan); }

@@ -12,6 +12,7 @@ Design notes:
 from __future__ import annotations
 
 import os
+import random
 import sqlite3
 import time
 from typing import Iterable, Optional, Sequence
@@ -112,16 +113,7 @@ def all_meta(conn: sqlite3.Connection) -> dict:
 
 # ---------- scalars ----------
 
-def _bump_seen(conn: sqlite3.Connection, tag: str, cap: int) -> int:
-    conn.execute(
-        "INSERT INTO reservoir_state(tag, seen, cap) VALUES(?, 1, ?) "
-        "ON CONFLICT(tag) DO UPDATE SET seen = seen + 1",
-        (tag, cap),
-    )
-    return conn.execute(
-        "SELECT seen FROM reservoir_state WHERE tag=?", (tag,)
-    ).fetchone()["seen"]
-
+_eviction_rng = random.SystemRandom()
 
 def record_scalar(
     conn: sqlite3.Connection,
@@ -133,36 +125,7 @@ def record_scalar(
     recent_keep: int = DEFAULT_SCALAR_RECENT_KEEP,
 ) -> None:
     """Insert one scalar. Evicts one older row at random when the tag exceeds ``cap``."""
-    if wall_time is None:
-        wall_time = time.time()
-    conn.execute(
-        "INSERT INTO scalars(tag, step, wall_time, value) VALUES(?, ?, ?, ?)",
-        (tag, step, wall_time, value),
-    )
-    _bump_seen(conn, tag, cap)
-    count = conn.execute(
-        "SELECT COUNT(*) AS c FROM scalars WHERE tag=?", (tag,)
-    ).fetchone()["c"]
-    if count > cap:
-        conn.execute(
-            """
-            DELETE FROM scalars
-            WHERE rowid IN (
-                SELECT rowid FROM scalars
-                WHERE tag = ?
-                  AND rowid NOT IN (
-                    SELECT rowid FROM scalars
-                    WHERE tag = ?
-                    ORDER BY step DESC
-                    LIMIT ?
-                  )
-                ORDER BY RANDOM()
-                LIMIT 1
-            )
-            """,
-            (tag, tag, recent_keep),
-        )
-    conn.commit()
+    record_scalars_batch(conn, step, {tag: value}, wall_time, cap, recent_keep)
 
 
 def record_scalars_batch(
@@ -176,35 +139,30 @@ def record_scalars_batch(
     """Insert many tag→value pairs at the same step in one transaction."""
     if wall_time is None:
         wall_time = time.time()
-    for tag, value in values.items():
-        conn.execute(
-            "INSERT INTO scalars(tag, step, wall_time, value) VALUES(?, ?, ?, ?)",
-            (tag, step, wall_time, float(value)),
-        )
-        _bump_seen(conn, tag, cap)
-        count = conn.execute(
-            "SELECT COUNT(*) AS c FROM scalars WHERE tag=?", (tag,)
-        ).fetchone()["c"]
-        if count > cap:
+    if cap < 1 or recent_keep < 0:
+        raise ValueError("Invalid scalar retention limits")
+    recent_keep = min(recent_keep, cap)
+    with conn:
+        for tag, value in values.items():
+            conn.execute("INSERT INTO scalars(tag, step, wall_time, value) VALUES(?, ?, ?, ?)",
+                         (tag, step, wall_time, float(value)))
             conn.execute(
-                """
-                DELETE FROM scalars
-                WHERE rowid IN (
-                    SELECT rowid FROM scalars
-                    WHERE tag = ?
-                      AND rowid NOT IN (
-                        SELECT rowid FROM scalars
-                        WHERE tag = ?
-                        ORDER BY step DESC
-                        LIMIT ?
-                      )
-                    ORDER BY RANDOM()
-                    LIMIT 1
-                )
-                """,
-                (tag, tag, recent_keep),
+                "INSERT INTO reservoir_state(tag, seen, cap) VALUES(?, 1, ?) "
+                "ON CONFLICT(tag) DO UPDATE SET seen=seen+1, cap=excluded.cap",
+                (tag, cap),
             )
-    conn.commit()
+            # Count actual rows. Historical DBs can lack counters or have used a
+            # different cap. The covering index also orders ties by rowid.
+            count = conn.execute("SELECT COUNT(*) FROM scalars WHERE tag=?", (tag,)).fetchone()[0]
+            while count > cap:
+                # A uniform rank avoids sorting all eligible rows by RANDOM().
+                offset = _eviction_rng.randrange(count - recent_keep)
+                conn.execute(
+                    "DELETE FROM scalars WHERE rowid=("
+                    "SELECT rowid FROM scalars WHERE tag=? ORDER BY step, rowid LIMIT 1 OFFSET ?)",
+                    (tag, offset),
+                )
+                count -= 1
 
 
 def read_scalars(
@@ -224,7 +182,7 @@ def read_scalars(
     if step_max is not None:
         sql += " AND step <= ?"
         params.append(step_max)
-    sql += " ORDER BY step ASC"
+    sql += " ORDER BY step ASC, rowid ASC"
     rows = [(r["step"], r["wall_time"], r["value"]) for r in conn.execute(sql, params)]
     if max_points is not None and len(rows) > max_points and max_points >= 2:
         stride = (len(rows) - 1) / (max_points - 1)

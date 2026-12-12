@@ -11,7 +11,7 @@ import sqlite3
 import sys
 
 from .constants import RUN_DB_FILENAME
-from .run_scanner import resolve_run_dir
+from .run_scanner import resolve_run_dir, parse_hparams
 
 
 def _number(value):
@@ -31,22 +31,46 @@ def _literal(text):
         return None
 
 
+def normalize_hparams(value):
+    """Convert both DynamicConfig formats to a JSON object, retaining multiline values."""
+    if isinstance(value, str):
+        lines = value.splitlines()
+        if len(lines) > 1 and lines[0].startswith("-- ") and lines[0].endswith(" Config --"):
+            fields = {"(type)": lines[0][3:-10]}
+            key = None
+            for line in lines[1:]:
+                name, sep, raw = line.partition(": ")
+                if sep and name.isidentifier():
+                    fields[name] = raw
+                    key = name
+                elif key is not None:
+                    fields[key] += "\n" + line
+            for name, raw in fields.items():
+                if name != "(type)":
+                    parsed = _literal(raw)
+                    if parsed is not None or raw == "None":
+                        fields[name] = parsed
+            value = fields
+        elif value.startswith("Config of "):
+            name, _, raw = value[10:].partition(": ")
+            parsed = _literal(re.sub(r"<class '([\w.]+)'\s*>", r"'\1'", raw))
+            if isinstance(parsed, dict):
+                value = {"(type)": name, **parsed}
+    if isinstance(value, dict):
+        return {str(k): normalize_hparams(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [normalize_hparams(v) for v in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if value is None or isinstance(value, (int, float, str, bool)):
+        return value
+    return str(value)
+
+
 def _numeric_hparams(params):
     result = {}
 
     def visit(value, path):
-        if isinstance(value, str) and value.startswith("-- ") and " Config --\n" in value:
-            # DynamicConfig.__str__: optimizer representations can span several lines.
-            fields = {}
-            for line in value.splitlines()[1:]:
-                key, sep, raw = line.partition(": ")
-                if sep and key.isidentifier():
-                    fields[key] = _literal(raw)
-            value = fields
-        elif isinstance(value, str) and value.startswith("Config of "):
-            # Older DynamicConfig stored dict reprs containing Python class objects.
-            raw = value.partition(": ")[2]
-            value = _literal(re.sub(r"<class '[\w.]+'\s*>", "None", raw))
         if isinstance(value, dict):
             for key, child in value.items():
                 visit(child, [*path, str(key)])
@@ -54,7 +78,7 @@ def _numeric_hparams(params):
             # Escape literal dots so a nested path and a flat custom key stay distinct.
             result[".".join(key.replace("\\", "\\\\").replace(".", "\\.") for key in path)] = value
 
-    visit(params, [])
+    visit(normalize_hparams(params), [])
     return result
 
 
@@ -125,7 +149,7 @@ def _read_run(run_dir):
             except (ValueError, TypeError, RecursionError):
                 pass
             try:
-                hparams = _numeric_hparams(json.loads(meta.get("hparams") or "{}"))
+                hparams = _numeric_hparams(parse_hparams(meta))
             except (ValueError, TypeError, RecursionError):
                 pass
             try:

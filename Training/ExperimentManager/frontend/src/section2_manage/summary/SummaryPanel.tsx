@@ -1,59 +1,64 @@
+import { attempt } from "../../state/saves";
+import { summaryFor, useRevision } from "../../state/runData";
 import { useEffect, useState } from "react";
 import {
   deleteRun,
-  fetchRunSummary,
   getDeleteToken,
   openRunFolder,
   saveComments,
   setStarred,
 } from "../../api/rest";
 import type { RunSummary } from "../../api/rest";
-import { parseKey, useUIStore } from "../../state/uiStore";
+import { findRun, parseKey, useUIStore } from "../../state/uiStore";
 
 export function SummaryPanel() {
   const selectedKey = useUIStore((s) => s.selectedKey);
+  if (!selectedKey) return <div className="summary-empty">Select a run in the tree to see details.</div>;
+  return <Details key={selectedKey} selectedKey={selectedKey} />;
+}
+
+function Details({selectedKey}: {selectedKey: string}) {
+  const revision = useRevision([selectedKey], true);
+  const node = useUIStore((s) => selectedKey && findRun(s.tree, selectedKey));
   const select = useUIStore((s) => s.select);
   const [summary, setSummary] = useState<RunSummary | null>(null);
-  const [comments, setComments] = useState("");
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [initialComments, setInitialComments] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setError(null);
-    if (!selectedKey) { setSummary(null); return; }
-    const k = parseKey(selectedKey);
+
     let cancelled = false;
     void (async () => {
       try {
-        const s = await fetchRunSummary(k.dataset, k.model, k.run_name);
+        const s = await summaryFor(selectedKey);
         if (cancelled) return;
         setSummary(s);
         const c = s.meta.comments ?? "";
-        setComments(c);
         setInitialComments(c);
       } catch (e) {
         if (!cancelled) setError(String(e));
       }
     })();
     return () => { cancelled = true; };
-  }, [selectedKey]);
+  }, [selectedKey, revision]);
 
-  if (!selectedKey) {
-    return <div className="summary-empty">Select a run in the tree to see details.</div>;
-  }
-  if (error) return <div className="summary-empty">{error}</div>;
-  if (!summary) return <div className="summary-empty">Loading…</div>;
-
+  if (!summary) return <div className="summary-empty">{error ?? "Loading…"}</div>;
+  const comments = draft ?? initialComments;
+  const current = node || summary.node;
   const dirty = comments !== initialComments;
   const k = parseKey(selectedKey);
 
   return (
     <div className="summary-panel">
+      {error && <div role="alert">{error}</div>}
       <div className="summary-run">
-        <div className="summary-run-title">
+        <div className="summary-run-title" style={{borderLeft: current.color ? `4px solid ${current.color}` : undefined}}>
           {k.run_name}
-          {summary.node.starred && <span className="tree-star" title="Starred">★</span>}
+          {current.starred && <span className="tree-star" title="Starred">★</span>}
         </div>
         <div className="summary-run-sub">
           <span>{k.dataset}</span>
@@ -65,13 +70,13 @@ export function SummaryPanel() {
       <div className="summary-actions">
         <button
           type="button"
-          onClick={() => setStarred(k.dataset, k.model, k.run_name, !summary.node.starred)}
+          onClick={() => void attempt(() => setStarred(k.dataset, k.model, k.run_name, !current.starred))}
         >
-          {summary.node.starred ? "★ Unstar" : "☆ Star"}
+          {current.starred ? "★ Unstar" : "☆ Star"}
         </button>
         <button
           type="button"
-          onClick={() => openRunFolder(k.dataset, k.model, k.run_name)}
+          onClick={() => void attempt(() => openRunFolder(k.dataset, k.model, k.run_name))}
         >
           📁 Open Folder
         </button>
@@ -81,13 +86,15 @@ export function SummaryPanel() {
             const url = `/arch/${encodeURIComponent(k.dataset)}/${encodeURIComponent(k.model)}/${encodeURIComponent(k.run_name)}`;
             window.open(url, "_blank", "noopener");
           }}
-          disabled={!summary.node.has_arch}
+          disabled={!current.has_arch}
         >
           🏛 Architecture
         </button>
         <button
           type="button"
           className="btn-danger"
+          disabled={current.writer_active}
+          title={current.writer_active ? "Cannot delete while the trainer owns this run" : undefined}
           onClick={() => setConfirming(true)}
         >
           🗑 Delete
@@ -101,16 +108,26 @@ export function SummaryPanel() {
             <span className="summary-actions-inline">
               <button
                 type="button"
+                disabled={saving}
                 onClick={async () => {
-                  await saveComments(k.dataset, k.model, k.run_name, comments);
-                  setInitialComments(comments);
+                  setSaving(true);
+                  try {
+                    await saveComments(k.dataset, k.model, k.run_name, comments);
+                    setInitialComments(comments);
+                    setDraft(prev => prev === comments ? null : prev);
+                    setError(null);
+                  } catch (e) {
+                    setError(String(e));
+                  } finally {
+                    setSaving(false);
+                  }
                 }}
               >
                 Save
               </button>
               <button
                 type="button"
-                onClick={() => setComments(initialComments)}
+                onClick={() => setDraft(null)}
               >
                 Cancel
               </button>
@@ -119,7 +136,7 @@ export function SummaryPanel() {
         </div>
         <textarea
           value={comments}
-          onChange={(e) => setComments(e.target.value)}
+          onChange={(e) => setDraft(e.target.value)}
           rows={8}
         />
       </div>
@@ -132,24 +149,24 @@ export function SummaryPanel() {
       <div className="summary-section summary-meta">
         <div className="summary-section-header">Meta</div>
         <dl>
-          <dt>status</dt><dd>{summary.node.status}</dd>
-          <dt>run_dir</dt><dd className="mono">{summary.node.run_dir}</dd>
-          {summary.node.created_at && (
+          <dt>status</dt><dd>{current.status}</dd>
+          <dt>run_dir</dt><dd className="mono">{current.run_dir}</dd>
+          {current.created_at && (
             <>
               <dt>created</dt>
-              <dd>{new Date(summary.node.created_at * 1000).toLocaleString()}</dd>
+              <dd>{new Date(current.created_at * 1000).toLocaleString()}</dd>
             </>
           )}
-          {summary.node.closed_at && (
+          {current.closed_at && (
             <>
               <dt>closed</dt>
-              <dd>{new Date(summary.node.closed_at * 1000).toLocaleString()}</dd>
+              <dd>{new Date(current.closed_at * 1000).toLocaleString()}</dd>
             </>
           )}
         </dl>
       </div>
 
-      {confirming && (
+      {confirming && !current.writer_active && (
         <DeleteConfirm
           runKey={k}
           onCancel={() => setConfirming(false)}

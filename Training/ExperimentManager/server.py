@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import math
+import uuid
 import base64
 import json
 import logging
@@ -25,11 +27,13 @@ from typing import Any, Optional
 from aiohttp import WSMsgType, web
 
 from . import storage
+from .ownership import exclusive_run, RunBusy
 from .constants import DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT, RUN_DB_FILENAME
-from .comparison import comparison_rows
+from .comparison import comparison_rows, normalize_hparams
 from .global_settings import GlobalSettings
 from .run_scanner import (
     parse_hparams,
+    legacy_active,
     resolve_run_dir,
     scan_run,
     scan_tree,
@@ -55,6 +59,8 @@ class LiveState:
         self.registration: Optional[dict] = None
         self.snapshot: dict = self._empty_snapshot()
         self.pending_learning_rate: Optional[float] = None
+        self._command = None
+        self._retired = set()
         self.last_update = None
         self.telemetry_timeout = 10.0
 
@@ -88,6 +94,22 @@ class LiveState:
         async with self._lock:
             if payload.get("run_id") and self.registration and payload["run_id"] == self.registration.get("run_id"):
                 return  # A reconnect must not reset progress or other node readings.
+            active = self.registration or {}
+            previous = active.get("run_id")
+            incoming = payload.get("run_id")
+            if incoming and incoming in self._retired:
+                raise web.HTTPConflict(text="Execution already superseded")
+            if previous and not incoming and self.snapshot["status"] not in ("done", "error"):
+                raise web.HTTPConflict(text="A named execution owns the monitor")
+            if payload.get("reconnect") and self.registration:
+                # After a restart an older reporter may reconnect first.
+                newer = (active.get("reconnect") and payload.get("start_time", 0)
+                         > active.get("start_time", 0))
+                if not newer:
+                    raise web.HTTPConflict(text="A different execution owns the monitor")
+            if previous:
+                self._retired.add(previous)
+            self._command = None
             self.registration = payload
             self.last_update = time.time()
             self.telemetry_timeout = max(10.0, 3 * float(payload.get("telemetry_interval", 1)))
@@ -119,8 +141,10 @@ class LiveState:
         active_id = (self.registration or {}).get("run_id")
         if active_id != payload.get("run_id"):
             raise web.HTTPConflict(text="Telemetry belongs to another run")
-        if payload.get("run_id") and not self.registration:
-            raise web.HTTPConflict(text="Run is not registered")
+        if not active_id and self.registration and self.registration.get("run_dir") != payload.get("run_dir"):
+            raise web.HTTPConflict(text="Legacy telemetry belongs to another directory")
+        if self.snapshot["status"] in ("done", "error"):
+            raise web.HTTPConflict(text="Run has finished")
 
     def snapshotNow(self):
         snapshot = copy.deepcopy(self.snapshot)
@@ -129,7 +153,7 @@ class LiveState:
         for node in snapshot["nodes"]:
             node["connected"] = bool(not terminal and node["received_at"] is not None
                                      and now - node["received_at"] < self.telemetry_timeout)
-        if (self.registration or {}).get("run_id") and self.last_update is not None:
+        if self.last_update is not None:
             snapshot["connected"] = not terminal and now - self.last_update < self.telemetry_timeout
         snapshot["server_time"] = now
         return snapshot
@@ -152,54 +176,61 @@ class LiveState:
                 self.snapshot["system"] = system
             return self.snapshotNow()
 
+    def _merge(self, payload):
+        self.last_update = time.time()
+        self.snapshot["progress"].update(payload.get("progress", {}))
+        for key in ("system", "metrics"):
+            if key in payload:
+                self.snapshot[key] = payload[key]
+        if "learning_rate" in payload:
+            lr = payload["learning_rate"]
+            self.snapshot["learning_rate"]["applied"] = lr.get("applied")
+            if self._command and lr.get("applied_command") == self._command:
+                self._clear_lr()
+
     async def apply_update(self, payload: dict) -> dict:
         async with self._lock:
             self.checkRun(payload)
-            if payload.get("run_id") and self.snapshot["status"] in ("done", "error"):
-                raise web.HTTPConflict(text="Run has finished")
-            self.last_update = time.time()
-            self.snapshot["connected"] = True
+            self._merge(payload)
             self.snapshot["status"] = payload.get("status", self.snapshot["status"])
-            if "progress" in payload:
-                self.snapshot["progress"].update(payload["progress"])
-            if "metrics" in payload:
-                self.snapshot["metrics"] = payload["metrics"]
-            if "learning_rate" in payload:
-                lr = payload["learning_rate"]
-                self.snapshot["learning_rate"]["applied"] = lr.get("applied")
-            self.snapshot["learning_rate"]["pending"] = self.pending_learning_rate
-            if "system" in payload:
-                self.snapshot["system"] = payload["system"]
-            self.snapshot["server_time"] = time.time()
             return self.snapshotNow()
 
     async def apply_status(self, status: str, payload=None) -> dict:
-        async with self._lock:
-            self.checkRun(payload or {})
-            self.snapshot["status"] = status
-            self.snapshot["server_time"] = time.time()
-            return self.snapshotNow()
+        return await self.apply_update(dict(payload or {}, status=status))
 
     async def apply_finish(self, status: str = "done", payload=None) -> dict:
         async with self._lock:
             self.checkRun(payload or {})
+            if status not in ("done", "error"):
+                raise web.HTTPBadRequest(text="Invalid final status")
+            self._merge(payload or {})
             self.snapshot["status"] = status
             self.snapshot["connected"] = False
-            self.snapshot["server_time"] = time.time()
+            self._clear_lr()
             return self.snapshotNow()
 
-    async def set_pending_lr(self, lr: float) -> None:
+    def _clear_lr(self):
+        self._command = None
+        self.pending_learning_rate = None
+        self.snapshot["learning_rate"]["pending"] = None
+
+    async def set_pending_lr(self, lr: float, payload: dict) -> None:
         async with self._lock:
+            self.checkRun(payload)
+            if not payload.get("run_id") or not self.snapshotNow()["connected"]:
+                raise web.HTTPConflict(text="Select an active identified execution")
+            self._command = uuid.uuid4().hex
             self.pending_learning_rate = float(lr)
             self.snapshot["learning_rate"]["pending"] = float(lr)
 
-    async def consume_pending_lr(self, payload=None) -> Optional[float]:
+    async def consume_pending_lr(self, payload):
         async with self._lock:
-            self.checkRun(payload or {})
-            lr = self.pending_learning_rate
-            self.pending_learning_rate = None
-            self.snapshot["learning_rate"]["pending"] = None
-            return lr
+            self.checkRun(payload)
+            result = {"pending": self.pending_learning_rate, "command": self._command}
+            # New clients deduplicate by command ID and confirm actual application.
+            if not (self.registration or {}).get("acknowledge_lr"):
+                self._clear_lr()
+            return result
 
     async def get_snapshot(self) -> dict:
         async with self._lock:
@@ -282,8 +313,7 @@ async def handle_ingest_finish(request: web.Request) -> web.Response:
 async def handle_get_pending_lr(request: web.Request) -> web.Response:
     """Trainer polls this to pick up browser-requested LR (consuming the value)."""
     state: LiveState = request.app["live_state"]
-    lr = await state.consume_pending_lr(dict(request.query))
-    return web.json_response({"pending": lr})
+    return web.json_response(await state.consume_pending_lr(dict(request.query)))
 
 
 async def handle_post_lr_request(request: web.Request) -> web.Response:
@@ -293,11 +323,11 @@ async def handle_post_lr_request(request: web.Request) -> web.Response:
         lr = float(payload.get("learning_rate"))
     except (TypeError, ValueError):
         return web.json_response({"error": "learning_rate must be a number."}, status=400)
-    if lr <= 0 or not (lr == lr):  # rejects NaN, non-positive
+    if lr <= 0 or not math.isfinite(lr):
         return web.json_response({"error": "learning_rate must be positive."}, status=400)
     state: LiveState = request.app["live_state"]
     broadcaster: Broadcaster = request.app["broadcaster"]
-    await state.set_pending_lr(lr)
+    await state.set_pending_lr(lr, payload)
     snap = await state.get_snapshot()
     await broadcaster.broadcast({"type": "live_snapshot", "payload": snap})
     return web.json_response({"ok": True, "pending": lr}, status=202)
@@ -376,6 +406,7 @@ async def handle_run_summary(request: web.Request) -> web.Response:
         "node": node,
         "meta": meta,
         "hparams": parse_hparams(meta),
+        "normalized_hparams": normalize_hparams(parse_hparams(meta)),
         "scalar_tags": scalar_tags,
         "figure_tags": figure_tags,
     })
@@ -528,6 +559,18 @@ async def handle_post_color(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "color": color})
 
 
+def _delete_inactive(run_dir):
+    with exclusive_run(run_dir):
+        conn = _open_run_db(run_dir)
+        if conn is not None:
+            try:
+                if legacy_active(storage.all_meta(conn)):
+                    raise RunBusy("Legacy run still marked active")
+            finally:
+                conn.close()
+        shutil.rmtree(run_dir)
+
+
 async def handle_delete_run(request: web.Request) -> web.Response:
     try:
         run_dir = _resolve_run_dir_from_request(request)
@@ -542,7 +585,16 @@ async def handle_delete_run(request: web.Request) -> web.Response:
         return web.json_response(
             {"error": "confirmation token mismatch", "expected_token": expected}, status=403
         )
-    shutil.rmtree(run_dir)
+    live = await request.app["live_state"].get_snapshot()
+    active_dir = (live["run"] or {}).get("run_dir")
+    if active_dir and Path(active_dir).resolve() == run_dir and live["connected"]:
+        raise web.HTTPConflict(text="The trainer is still connected")
+    try:
+        await asyncio.to_thread(_delete_inactive, run_dir)
+    except RunBusy as exc:
+        raise web.HTTPConflict(text=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise web.HTTPNotFound(text="Run no longer exists") from exc
     _broadcast_tree_change(request)
     return web.json_response({"ok": True})
 
@@ -590,18 +642,14 @@ def _delete_token(match_info) -> str:
 
 
 def _broadcast_tree_change(request: web.Request) -> None:
-    watcher: TreeWatcher = request.app["watcher"]
-    # Kick the watcher on the next tick; nothing to await here.
-    asyncio.get_event_loop().call_soon(lambda: None)
-    request.app["broadcaster"]  # keep reference; watcher will diff on next scan
-    del watcher  # silence linters
+    request.app["watcher"].refresh()
 
 
 # ---------- global settings ----------
 
 async def handle_get_global_settings(request: web.Request) -> web.Response:
     settings: GlobalSettings = request.app["global_settings"]
-    return web.json_response(settings.all())
+    return web.json_response(await asyncio.to_thread(settings.all))
 
 
 async def handle_post_global_settings(request: web.Request) -> web.Response:
@@ -609,7 +657,13 @@ async def handle_post_global_settings(request: web.Request) -> web.Response:
     payload = await request.json()
     if not isinstance(payload, dict):
         return web.json_response({"error": "expected object"}, status=400)
-    settings.merge(payload)
+    expected = None
+    if request.headers.get("X-Settings-Check") == "1":
+        expected, payload = payload.get("expected"), payload.get("patch")
+        if not isinstance(expected, dict) or not isinstance(payload, dict):
+            raise web.HTTPBadRequest(text="Expected settings and patch")
+    if not await asyncio.to_thread(settings.merge, payload, expected):
+        raise web.HTTPConflict(text="Settings changed in another tab. Copy your edits before reloading.")
     return web.json_response({"ok": True})
 
 
@@ -688,7 +742,7 @@ def build_app(runs_root: Optional[Path] = None) -> web.Application:
     async def telemetryHeartbeat():
         while True:
             await asyncio.sleep(1)
-            if (app["live_state"].registration or {}).get("run_id"):
+            if app["live_state"].registration:
                 snapshot = await app["live_state"].get_snapshot()
                 await app["broadcaster"].broadcast({"type": "live_snapshot", "payload": snapshot})
 

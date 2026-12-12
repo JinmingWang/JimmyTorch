@@ -23,6 +23,7 @@ class JimmyExperiment:
     def __init__(self, comments: str, dir_name: str = None):
         self.profile_after_training = True
         self.comments = comments
+        self.run_mode = "new"
         self.dir_name = dir_name if dir_name is not None else datetime.now().strftime("%y%m%d_%H%M%S")
 
         self.model_cfg = DynamicConfig(SampleCNN,
@@ -87,6 +88,8 @@ class JimmyExperiment:
 
         model = self.model_cfg.build().to(DEVICE)
 
+        if self.run_mode == "resume" and checkpoint is None:
+            raise ValueError("Resuming a run requires a checkpoint")
         if checkpoint is not None:
             model.loadFrom(checkpoint)
 
@@ -111,52 +114,47 @@ class JimmyExperiment:
         else:
             self.constants["log_dir"] = os.path.join(self.constants["log_dir"], self.dir_name)
 
-        # Create directories if they do not exist
-        if not os.path.exists(self.constants['save_dir']):
-            os.makedirs(self.constants['save_dir'])
-
-        if not os.path.exists(self.constants['log_dir']):
-            os.makedirs(self.constants['log_dir'])
-
-        with open(os.path.join(self.constants['log_dir'], "model_arch.txt"), "w") as f:
-            f.write(str(model))
-
-        with open(os.path.join(self.constants['log_dir'], "comments.txt"), "w") as f:
-            f.write(self.comments)
-
-        rprint(f"[blue]Save directory: {self.constants['save_dir']}.[/blue]")
-        rprint(f"[blue]Log directory: {self.constants['log_dir']}.[/blue]")
-
         dataset_name = train_set.__class__.__name__
         model_name = model.__class__.__name__
-        exp_logger = ExperimentLogger(
+        with ExperimentLogger(
             run_dir=self.constants['log_dir'],
             dataset_name=dataset_name,
             model_name=model_name,
             run_name=self.dir_name,
-        )
-        exp_logger.set_comments(self.comments)
-        exp_logger.set_model_arch(str(model))
-        exp_logger.log_parameter_count(model)
-        exp_logger.log_hparams({
-            "dataset": str(self.dataset_cfg),
-            "model": str(self.model_cfg),
-            "lr_scheduler": str(self.lr_scheduler_cfg),
-            **{k: v for k, v in self.constants.items() if k not in ("save_dir", "log_dir")},
-        })
+            mode=self.run_mode,
+            save_dir=self.constants['save_dir'],
+        ) as exp_logger:
+            with open(os.path.join(self.constants['log_dir'], "model_arch.txt"), "w") as f:
+                f.write(str(model))
 
-        trainer_kwargs["log_dir"] = self.constants['log_dir']
-        trainer_kwargs["save_dir"] = self.constants['save_dir']
-        trainer_kwargs["exp_logger"] = exp_logger
-        # Bridge to the trainer's existing progress_port param until Stage 2 lands.
-        trainer_kwargs["progress_port"] = trainer_kwargs.pop("experiment_manager_server_port")
+            with open(os.path.join(self.constants['log_dir'], "comments.txt"), "w") as f:
+                f.write(self.comments)
 
-        trainer = self.trainer_type(**trainer_kwargs)
-        trainer.start()
-        if self.profile_after_training:
-            record_model_profile(self.model_cfg, model, eval_set, self.constants["log_dir"], self.constants["save_dir"])
+            rprint(f"[blue]Save directory: {self.constants['save_dir']}.[/blue]")
+            rprint(f"[blue]Log directory: {self.constants['log_dir']}.[/blue]")
 
-        return trainer
+            exp_logger.set_comments(self.comments)
+            exp_logger.set_model_arch(str(model))
+            exp_logger.log_parameter_count(model)
+            exp_logger.log_hparams({
+                "dataset": str(self.dataset_cfg),
+                "model": str(self.model_cfg),
+                "lr_scheduler": str(self.lr_scheduler_cfg),
+                **{k: v for k, v in self.constants.items() if k not in ("save_dir", "log_dir")},
+            })
+
+            trainer_kwargs["log_dir"] = self.constants['log_dir']
+            trainer_kwargs["save_dir"] = self.constants['save_dir']
+            trainer_kwargs["exp_logger"] = exp_logger
+            # Bridge to the trainer's existing progress_port param until Stage 2 lands.
+            trainer_kwargs["progress_port"] = trainer_kwargs.pop("experiment_manager_server_port")
+
+            trainer = self.trainer_type(**trainer_kwargs)
+            trainer.start()
+            if self.profile_after_training:
+                record_model_profile(self.model_cfg, model, eval_set, self.constants["log_dir"], self.constants["save_dir"])
+
+            return trainer
 
 
     def test(self, model, test_set) -> pd.DataFrame:

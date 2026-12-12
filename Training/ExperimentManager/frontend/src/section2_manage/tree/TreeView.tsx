@@ -1,3 +1,4 @@
+import { attempt } from "../../state/saves";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RunNode, TreeResponse } from "../../api/rest";
@@ -207,7 +208,7 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
                                   title={node.starred ? "Unstar" : "Star"}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    void setStarred(dataset, model, runName, !node.starred);
+                                    void attempt(() => setStarred(dataset, model, runName, !node.starred));
                                   }}
                                 >
                                   {node.starred ? "★" : "☆"}
@@ -215,7 +216,7 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
                                 <ColorCircle
                                   color={color}
                                   onChange={(c) => {
-                                    void setColor(dataset, model, runName, c);
+                                    void attempt(() => setColor(dataset, model, runName, c));
                                   }}
                                 />
                               </div>

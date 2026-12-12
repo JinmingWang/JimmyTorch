@@ -1,6 +1,8 @@
+import { keyOf } from "../../state/uiStore";
+import { figuresFor, useRevision } from "../../state/runData";
 import { useEffect, useState } from "react";
 import type { RunNode } from "../../api/rest";
-import { fetchFigureIndex, figureBlobUrl } from "../../api/rest";
+import { figureBlobUrl } from "../../api/rest";
 
 interface Props {
   tag: string;
@@ -11,13 +13,16 @@ interface Props {
 export function FigurePopup({ tag, node, onClose }: Props) {
   const [step, setStep] = useState<number | null>(null);
   const [entries, setEntries] = useState<{ step: number }[]>([]);
+  const revision = useRevision([keyOf(node)]);
   useEffect(() => {
-    void (async () => {
-      const idx = await fetchFigureIndex(node.dataset, node.model, node.run_name, tag);
-      setEntries(idx.entries);
-      if (idx.entries.length > 0) setStep(idx.entries[idx.entries.length - 1].step);
-    })();
-  }, [tag, node]);
+    let cancelled = false;
+    void figuresFor(node, tag).then(({entries}) => {
+      if (cancelled) return;
+      setEntries(entries);
+      setStep(prev => prev != null && entries.some(e => e.step === prev) ? prev : entries.at(-1)?.step ?? null);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [tag, revision]);
   return (
     <div className="fullscreen-overlay" onClick={onClose}>
       <div className="fullscreen-inner figure-popup" onClick={(e) => e.stopPropagation()}>

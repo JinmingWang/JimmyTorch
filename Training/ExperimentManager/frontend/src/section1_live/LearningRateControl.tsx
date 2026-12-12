@@ -1,19 +1,24 @@
 import { useState } from "react";
+import { Sparkline } from "./Sparkline";
+import type { Sample } from "../state/telemetry";
 import type { LearningRateState } from "../api/types";
 import { postLearningRate } from "../api/ws";
 import { formatFloat } from "../utils/format";
 
 interface Props {
   learningRate: LearningRateState;
+  runId?: string | null;
+  samples?: Sample[];
 }
 
-export function LearningRateControl({ learningRate }: Props) {
+export function LearningRateControl({ learningRate, samples, runId }: Props) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!runId) return;
     setError(null);
     const lr = Number(text);
     if (!isFinite(lr) || lr <= 0) {
@@ -22,7 +27,7 @@ export function LearningRateControl({ learningRate }: Props) {
     }
     setBusy(true);
     try {
-      await postLearningRate(lr);
+      await postLearningRate(lr, runId);
       setText("");
     } catch {
       setError("Request failed.");
@@ -44,6 +49,7 @@ export function LearningRateControl({ learningRate }: Props) {
           <div className="lr-values-value">{formatLR(learningRate.pending)}</div>
         </div>
       </div>
+      <Sparkline samples={samples} metric="lr" format={formatLR} />
       <form className="lr-form" onSubmit={submit}>
         <input
           type="text"
@@ -53,7 +59,7 @@ export function LearningRateControl({ learningRate }: Props) {
           onChange={(e) => setText(e.target.value)}
           disabled={busy}
         />
-        <button type="submit" disabled={busy || text === ""}>
+        <button type="submit" disabled={!runId || busy || text === ""} title={runId ? undefined : "Requires a connected trainer with an execution ID"}>
           Apply
         </button>
       </form>

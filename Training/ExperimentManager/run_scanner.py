@@ -6,6 +6,7 @@ up as read-only nodes with best-effort metadata.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import storage
+from .ownership import legacy_active, writer_active
 from .constants import RUN_DB_FILENAME
 
 
@@ -70,11 +72,14 @@ def scan_run(dataset_dir: str, model_dir: str, run_name: str, runs_root: Path) -
         "path": f"{dataset_dir}/{model_dir}/{run_name}",
         "run_dir": str(run_dir),
         "has_db": has_db,
+        "comments_revision": hashlib.sha256((meta.get("comments") or "").encode()).hexdigest()[:16],
+        "profile_revision": hashlib.sha256((meta.get("model_profile") or "").encode()).hexdigest()[:16],
         "has_profile": meta.get("model_profile") not in (None, "", "{}"),
         "has_best": (run_dir / "best.pth").is_file(),
         "has_last": (run_dir / "last.pth").is_file(),
         "has_arch": (run_dir / "model_arch.txt").is_file() or bool(meta.get("model_arch")),
         "status": status,
+        "writer_active": writer_active(run_dir) or legacy_active(meta),
         "starred": starred,
         "color": color,
         "created_at": _as_float(meta.get("created_at")),
@@ -148,7 +153,8 @@ def resolve_run_dir(runs_root: Path, dataset: str, model: str, run_name: str) ->
     p = (runs_root / dataset / model / run_name).resolve()
     root_resolved = runs_root.resolve()
     try:
-        p.relative_to(root_resolved)
+        if p.relative_to(root_resolved).parts != (dataset, model, run_name):
+            raise ValueError("Run directory must be a direct child of its model")
     except ValueError as e:
         raise ValueError("Path escapes runs_root.") from e
     return p

@@ -3,13 +3,13 @@ import uPlot from "uplot";
 import type { AlignedData, Options } from "uplot";
 import "uplot/dist/uPlot.min.css";
 import type { ScalarPoint } from "../../api/rest";
-import { fetchScalars } from "../../api/rest";
-import { effectiveColor, findRun, useUIStore } from "../../state/uiStore";
+import { historyFor, useRevision } from "../../state/runData";
+import { effectiveColor, findRun, keyOf, useUIStore } from "../../state/uiStore";
 import { useLiveStore } from "../../state/liveStore";
-import { computeRange, smoothSeries } from "./smooth";
-import { bucketDownsample } from "./downsample";
+import { computeRange, visibleCurve } from "./smooth";
+import { bucketDownsample, SKIP_COUNTS } from "./downsample";
 import { applyView, logLimits, logYScale, type PlotView } from "./plotScales";
-import { GearPopover } from "./GearPopover";
+import { GearPopover, SkipPopover } from "./GearPopover";
 
 interface Props {
   tag: string;
@@ -21,6 +21,7 @@ interface RunSeries {
   color: string;
   isLive: boolean;
   points: ScalarPoint[];
+  skipped?: number;
 }
 
 interface LineDrag { which: "start" | "end"; }
@@ -30,6 +31,8 @@ interface ContextMenuState { x: number; y: number; }
 const HIT_DISTANCE_PX = 8;
 
 export function CurveCard({ tag, runKeys }: Props) {
+  const savedSkip = useUIStore((s) => s.skipInitial[tag] ?? 0);
+  const skipInitial = SKIP_COUNTS.includes(savedSkip) ? savedSkip : 0;
   const smoothing = useUIStore((s) => s.smoothing[tag] ?? 0);
   const xlim = useUIStore((s) => s.xlim[tag] ?? [null, null]);
   const ylim = useUIStore((s) => s.ylim[tag] ?? [null, null]);
@@ -39,49 +42,42 @@ export function CurveCard({ tag, runKeys }: Props) {
   const setRange = useUIStore((s) => s.setRange);
   const expandedTag = useUIStore((s) => s.expandedTag);
   const setExpandedTag = useUIStore((s) => s.setExpandedTag);
-  const refreshTick = useUIStore((s) => s.refreshTick);
+  const revision = useRevision(runKeys);
   const loadedTree = useUIStore((s) => s.loadedTree);
 
   const fullscreen = expandedTag === tag;
 
-  const [rawSeries, setRawSeries] = useState<RunSeries[]>([]);
+  const [sampled, setSampled] = useState<RunSeries[]>([]);
 
-  const runKeysKey = runKeys.join("|");
+  const appearance = useUIStore(s => JSON.stringify(runKeys.map(k => findRun(s.tree, k)?.color)));
+  const liveKey = useLiveStore(({snapshot: live}) => {
+    const r = live?.run;
+    return live?.connected && r?.dataset && r.model && r.run_name
+      ? keyOf({ dataset: r.dataset, model: r.model, run_name: r.run_name }) : null;
+  });
   useEffect(() => {
     if (!loadedTree) return;
     let cancelled = false;
-    async function loadAll() {
-      const currentTree = useUIStore.getState().tree;
-      const nodes = runKeys.map((k) => findRun(currentTree, k)).filter(Boolean);
-      const results = await Promise.all(
-        nodes.map(async (node) => {
-          const resp = await fetchScalars(node!.dataset, node!.model, node!.run_name, tag, 20_000);
-          const live = useLiveStore.getState().snapshot;
-          const isLive =
-            !!live?.run &&
-            live.run.dataset === node!.dataset &&
-            live.run.model === node!.model &&
-            live.run.run_name === node!.run_name &&
-            live.status !== "done" && live.status !== "error";
-          return {
-            runKey: `${node!.dataset}\u0000${node!.model}\u0000${node!.run_name}`,
-            color: effectiveColor(node!),
-            isLive,
-            points: bucketDownsample(resp.points, 500),
-          } as RunSeries;
-        }),
-      );
-      if (!cancelled) setRawSeries(results.filter((x): x is RunSeries => x !== null));
-    }
-    void loadAll();
+    const nodes = runKeys.map(k => findRun(useUIStore.getState().tree, k)).filter(n => !!n);
+    void Promise.all(nodes.map(async node => {
+      const resp = await historyFor(node, tag);
+      return { runKey: keyOf(node), color: effectiveColor(node), isLive: false,
+        points: bucketDownsample(resp.points) };
+    })).then(data => {
+      if (!cancelled) setSampled(data);
+    }).catch(() => { /* Keep the previous chart until retry. */ });
     return () => { cancelled = true; };
-    // `tree` excluded from deps: live tree updates during training must not reset zoom/pan.
-    // `loadedTree` included so the first fetch waits for the tree to actually load.
-  }, [tag, runKeysKey, refreshTick, loadedTree]);
+  }, [tag, revision, loadedTree, appearance]);
 
-  const displayed = useMemo(() => {
-    return rawSeries.map((s) => ({ ...s, points: smoothSeries(s.points, smoothing) }));
-  }, [rawSeries, smoothing]);
+  const displayed = useMemo(() => sampled.map((s) => ({
+    ...s, isLive: s.runKey === liveKey, ...visibleCurve(s.points, skipInitial, smoothing),
+  })), [sampled, skipInitial, smoothing, liveKey]);
+
+  const maxPoints = Math.max(0, ...sampled.map((s) => s.points.length));
+  const allSkipped = maxPoints > 0 && maxPoints <= skipInitial;
+  const firstStep = Math.min(...displayed.map((s) => s.points[0]?.step ?? Infinity));
+  const visibleMarker = (step: number | null) =>
+    skipInitial > 0 && step != null && Number.isFinite(firstStep) ? Math.max(firstStep, step) : step;
 
   const hasLive = displayed.some((s) => s.isLive);
 
@@ -95,6 +91,7 @@ export function CurveCard({ tag, runKeys }: Props) {
         <span className="curve-title">{tag}</span>
         {hasLive && <span className="curve-live-pill">● Training</span>}
         <span className="curve-header-actions">
+          <SkipPopover tag={tag} count={skipInitial} />
           <button type="button" className="curve-btn" onClick={doReset} title="Reset zoom to fit data" aria-label="Reset zoom to fit data">⛶</button>
           <GearPopover tag={tag} />
           <button
@@ -108,17 +105,20 @@ export function CurveCard({ tag, runKeys }: Props) {
           </button>
         </span>
       </div>
-      <UPlotWrap
+      {allSkipped ? <div className="curve-plot-wrap">
+        <div className="curve-empty">No points left. Lower Skip below {maxPoints} to show the curve.</div>
+      </div> : <UPlotWrap
+        key={skipInitial}
         tag={tag}
         series={displayed}
         xlim={xlim}
         ylim={ylim}
         logScale={logScale}
         fullscreen={fullscreen}
-        rangeStartVal={rangeStartVal}
-        rangeEndVal={rangeEndVal}
+        rangeStartVal={visibleMarker(rangeStartVal)}
+        rangeEndVal={visibleMarker(rangeEndVal)}
         setRange={setRange}
-      />
+      />}
     </div>
   );
 }
@@ -145,6 +145,7 @@ function UPlotWrap({
   setRange: (tag: string, s: number | null, e: number | null) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const theme = useUIStore(s => s.theme);
   const plotRef = useRef<uPlot | null>(null);
   const rangeRef = useRef<{ start: number | null; end: number | null }>({ start: rangeStartVal, end: rangeEndVal });
   // While a line drag is in progress, suppress the useEffect sync so the in-progress drag isn't wiped by a re-render.
@@ -251,7 +252,9 @@ function UPlotWrap({
         {
           stroke: cssVar("--text-dim", "#7f8ea0"),
           grid: { stroke: cssVar("--border", "#22303d") },
-          values: (_u, ticks) => ticks.map((t) => formatXAxisStep(t)),
+          values: (u, ticks) => u.data[0].length === 1
+            ? ticks.map((t) => t === u.data[0][0] ? formatStep(t) : "")
+            : ticks.map(formatXAxisStep),
         },
         {
           stroke: cssVar("--text-dim", "#7f8ea0"),
@@ -272,18 +275,18 @@ function UPlotWrap({
       legend: { show: false },
     };
     return { data, opts, yRange, xRange };
-  }, [series, size.w, size.h, xlim[0], xlim[1], ylim[0], ylim[1], logScale]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [series, size.w, size.h, theme, xlim[0], xlim[1], ylim[0], ylim[1], logScale]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   // Signature of everything that requires a full plot rebuild. Excludes point-values-only changes
   // so live data updates go through setData without destroying the plot.
   const optsStructKey = useMemo(
     () =>
-      series.map((s) => `${s.runKey}|${s.color}|${s.isLive ? 1 : 0}`).join(";") +
+      series.map((s) => `${s.runKey}|${s.color}|${theme}`).join(";") +
       `#${size.w},${size.h}` +
       `#${xlim[0] ?? "a"},${xlim[1] ?? "a"}` +
       `#${ylim[0] ?? "a"},${ylim[1] ?? "a"}` +
       `#${logScale ? 1 : 0}`,
-    [series, size.w, size.h, xlim[0], xlim[1], ylim[0], ylim[1], logScale],  // eslint-disable-line react-hooks/exhaustive-deps
+    [series, size.w, size.h, theme, xlim[0], xlim[1], ylim[0], ylim[1], logScale],  // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // Ensure default range covers full data range on first data load OR after a reset that nulls it.
@@ -620,8 +623,11 @@ function drawRangeOverlay(
     ctx.restore();
   };
 
-  if (r.start != null) drawLine(r.start, "S:");
-  if (r.end != null) drawLine(r.end, "E:");
+  if (r.start != null && r.start === r.end) drawLine(r.start, "S/E:");
+  else {
+    if (r.start != null) drawLine(r.start, "S:");
+    if (r.end != null) drawLine(r.end, "E:");
+  }
   const cursorStep = cursorIdx != null ? (u.data[0] as number[])[cursorIdx] : null;
   if (cursorStep != null) drawLine(cursorStep, "C:");
 }
@@ -670,11 +676,15 @@ function LegendTable({
                   <td title={dataset}>{dataset}</td>
                   <td title={model}>{model}</td>
                   <td title={run}>{run}</td>
-                  <td className="col-value">{cv == null ? "—" : formatY(cv)}</td>
-                  <td className="col-value">{sv == null ? "—" : formatY(sv)}</td>
-                  <td className="col-value">{ev == null ? "—" : formatY(ev)}</td>
-                  <td className="col-value">{diff == null ? "—" : formatY(diff)}</td>
-                  <td className="col-value">{ratio == null ? "—" : formatRatio(ratio)}</td>
+                  {s.skipped && !s.points.length ? (
+                    <td colSpan={5} title="Lower Skip to show this run">{s.skipped} skipped</td>
+                  ) : <>
+                    <td className="col-value">{cv == null ? "—" : formatY(cv)}</td>
+                    <td className="col-value">{sv == null ? "—" : formatY(sv)}</td>
+                    <td className="col-value">{ev == null ? "—" : formatY(ev)}</td>
+                    <td className="col-value">{diff == null ? "—" : formatY(diff)}</td>
+                    <td className="col-value">{ratio == null ? "—" : formatRatio(ratio)}</td>
+                  </>}
                 </tr>
               );
             })}

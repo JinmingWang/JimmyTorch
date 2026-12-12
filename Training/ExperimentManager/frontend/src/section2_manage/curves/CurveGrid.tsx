@@ -1,8 +1,8 @@
+import { FigureComparison } from "./FigureComparison";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchRunSummary } from "../../api/rest";
+import { summaryFor, useRevision } from "../../state/runData";
 import type { RunNode } from "../../api/rest";
-import { findRun, type ExperimentNote, useUIStore } from "../../state/uiStore";
-import { useLiveStore } from "../../state/liveStore";
+import { findRun, keyOf, type ExperimentNote, useUIStore } from "../../state/uiStore";
 import { CurveCard } from "./CurveCard";
 import { FigureCard } from "./FigureCard";
 import { FigurePopup } from "./FigurePopup";
@@ -26,14 +26,15 @@ const SECTIONS: Array<{ key: "train" | "eval" | "lr" | "other"; label: string; i
 export function CurveGrid() {
   const tree = useUIStore((s) => s.tree);
   const checkedKeys = useUIStore((s) => s.checkedKeys);
-  const refreshTick = useUIStore((s) => s.refreshTick);
   const bumpRefresh = useUIStore((s) => s.bumpRefresh);
   const loadedTree = useUIStore((s) => s.loadedTree);
   const runKeys = useMemo(() => Array.from(checkedKeys), [checkedKeys]);
-  const runKeysKey = runKeys.join("|");
+  const revision = useRevision(runKeys, true);
+  const figureNodes = runKeys.map((k) => findRun(tree, k)).filter((n): n is RunNode => !!n);
 
   const [scalarTags, setScalarTags] = useState<string[]>([]);
   const [figureTags, setFigureTags] = useState<string[]>([]);
+  const [comparison, setComparison] = useState<{ nodes: RunNode[]; tags: string[] } | null>(null);
   const [fullscreenFigure, setFullscreenFigure] = useState<{ tag: string; node: RunNode } | null>(null);
 
   useEffect(() => {
@@ -43,7 +44,7 @@ export function CurveGrid() {
       const currentTree = useUIStore.getState().tree;
       const nodes = runKeys.map((k) => findRun(currentTree, k)).filter(Boolean) as RunNode[];
       const results = await Promise.all(
-        nodes.map((n) => fetchRunSummary(n.dataset, n.model, n.run_name).catch(() => null)),
+        nodes.map((n) => summaryFor(keyOf(n)).catch(() => null)),
       );
       if (cancelled) return;
       const sTags = new Set<string>();
@@ -58,18 +59,7 @@ export function CurveGrid() {
     }
     void loadTags();
     return () => { cancelled = true; };
-    // `tree` excluded from deps: live tree updates during training must not reset curve zoom/pan.
-    // `loadedTree` included so the first fetch waits for the tree to actually load.
-  }, [runKeysKey, refreshTick, loadedTree]);
-
-  // Auto-refresh curves + figures every 10s while a run is training. Safe now that CurveCard
-  // uses setData for point updates, so zoom/pan/mid-drag are preserved.
-  const isLiveTraining = useLiveStore((s) => s.snapshot?.status === "training");
-  useEffect(() => {
-    if (!isLiveTraining) return;
-    const iv = window.setInterval(() => bumpRefresh(), 10_000);
-    return () => window.clearInterval(iv);
-  }, [isLiveTraining, bumpRefresh]);
+  }, [revision, loadedTree]);
 
   const grouped = useMemo(() => {
     const map: Record<string, string[]> = { train: [], eval: [], lr: [], other: [] };
@@ -156,27 +146,31 @@ export function CurveGrid() {
                   No figures logged for the selected runs.
                 </div>
               ) : (
-                <div className="figure-grid">
-                  {figureTags.flatMap((tag) =>
-                    runKeys
-                      .map((k) => findRun(tree, k))
-                      .filter((n): n is RunNode => !!n)
-                      .map((node) => (
-                        <FigureCard
-                          key={`${tag}::${node.dataset}/${node.model}/${node.run_name}`}
-                          tag={tag}
-                          node={node}
-                          onFullscreen={() => setFullscreenFigure({ tag, node })}
-                        />
-                      )),
-                  )}
-                </div>
+                <>
+                  {figureNodes.length > 1 && <div className="figure-compare">
+                    <button type="button" className="curve-btn"
+                      onClick={() => setComparison({ nodes: figureNodes, tags: figureTags })}>
+                      Compare figures
+                    </button>
+                  </div>}
+                  <div className="figure-grid">
+                    {figureTags.flatMap((tag) => figureNodes.map((node) => (
+                      <FigureCard
+                        key={`${tag}::${node.dataset}/${node.model}/${node.run_name}`}
+                        tag={tag}
+                        node={node}
+                        onFullscreen={() => setFullscreenFigure({ tag, node })}
+                      />
+                    )))}
+                  </div>
+                </>
               )
             )}
           </section>
         );
       })()}
 
+      {comparison && <FigureComparison {...comparison} close={() => setComparison(null)} />}
       <NotesSection />
 
       {fullscreenFigure && (

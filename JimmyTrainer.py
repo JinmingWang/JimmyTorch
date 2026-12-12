@@ -111,20 +111,21 @@ class JimmyTrainer:
             run_name=run_meta["run_name"],
             run_dir=run_dir,
         )
-        pm.mark_learning_rate_applied(self.model.lr)
         tm = None
-        if self.enable_tensorboard:
-            tm = TensorBoardManager(self.log_dir, tags=tm_log_tags, value_types=["scalar"] * len(tm_log_tags))
-            tm.writer.add_text("Comments", "Training Started")
-            tm.register("Visualization", "figure")
-        ma_losses = {name: MovingAvg(self.moving_avg) for name in self.model.train_loss_names}
-
-        best_loss = float('inf')
-
-        if self.exp_logger is not None:
-            self.exp_logger.set_status(STATUS_TRAINING)
-
         try:
+            pm.set_status(STATUS_TRAINING)
+            pm.mark_learning_rate_applied(self.model.lr)
+            if self.enable_tensorboard:
+                tm = TensorBoardManager(self.log_dir, tags=tm_log_tags, value_types=["scalar"] * len(tm_log_tags))
+                tm.writer.add_text("Comments", "Training Started")
+                tm.register("Visualization", "figure")
+            ma_losses = {name: MovingAvg(self.moving_avg) for name in self.model.train_loss_names}
+
+            best_loss = float('inf')
+
+            if self.exp_logger is not None:
+                self.exp_logger.set_status(STATUS_TRAINING)
+
             for epoch in range(self.n_epochs):
                 loader = MultiThreadLoader(self.train_set, 3)
                 for i, data_dict in enumerate(loader):
@@ -158,6 +159,7 @@ class JimmyTrainer:
                 if epoch % self.eval_interval == 0:
                     if self.exp_logger is not None:
                         self.exp_logger.set_status(STATUS_EVALUATING)
+                    pm.set_status(STATUS_EVALUATING)
 
                     eval_losses = self.evaluate(self.eval_set, pm=pm, tm=tm)
 
@@ -168,6 +170,7 @@ class JimmyTrainer:
                     if self.exp_logger is not None:
                         self.exp_logger.log_scalars(pm.overall_progress, **eval_losses)
                         self.exp_logger.set_status(STATUS_TRAINING)
+                    pm.set_status(STATUS_TRAINING)
 
                     # Determine the best model based on eval_losses["Eval/Main"]
                     eval_loss = eval_losses["Eval/Main"]
@@ -183,12 +186,16 @@ class JimmyTrainer:
 
             if self.exp_logger is not None:
                 self.exp_logger.close(final_status=STATUS_DONE)
+            pm.set_status(STATUS_DONE)
         except BaseException as e:
+            pm.set_status(STATUS_ERROR)
             if self.exp_logger is not None:
                 self.exp_logger.close_with_error(str(e))
             raise
         finally:
             pm.close()
+            if tm is not None:
+                tm.writer.close()
 
 
     def evaluate(self,
@@ -208,24 +215,28 @@ class JimmyTrainer:
         n_batches = dataset.n_batches
         # For each type of loss, store a tensor of shape (n_batches,)
         eval_losses = {name: torch.zeros(n_batches).to(DEVICE) for name in self.model.eval_loss_names}
+        was_training = self.model.training
         self.model.eval()
-
-        # Iterate through the dataset and compute losses
-        for i, data_dict in enumerate(dataset):
-            loss_dict, output_dict = self.model.evalStep(data_dict)
-            # Store each loss in the corresponding tensor
-            for name in self.model.eval_loss_names:
-                eval_losses[name][i] = loss_dict[name]
-
-        # Log visualization if available
-        if tm is not None and "fig" in output_dict:
-            fig = output_dict["fig"]
-            tm.log(pm.overall_progress, Visualization=fig)
-            if self.exp_logger is not None:
-                self.exp_logger.log_figure("Visualization", pm.overall_progress, fig)
-            plt.close(fig)
-
-        self.model.train()
+        fig = None
+        try:
+            for i, data_dict in enumerate(dataset):
+                loss_dict, output_dict = self.model.evalStep(data_dict)
+                next_fig = output_dict.get("fig")
+                if fig is not None and fig is not next_fig:
+                    plt.close(fig)
+                fig = next_fig if hasattr(next_fig, "savefig") else None
+                for name in self.model.eval_loss_names:
+                    eval_losses[name][i] = loss_dict[name]
+            if fig is not None:
+                step = pm.overall_progress if pm else 0
+                if self.exp_logger is not None:
+                    self.exp_logger.log_figure("Visualization", step, fig)
+                if tm is not None:
+                    tm.log(step, Visualization=fig)
+        finally:
+            if fig is not None:
+                plt.close(fig)
+            self.model.train(was_training)
 
         if compute_avg:     # if compute_avg, then average each loss over all batches
             return {name: torch.mean(eval_losses[name]).item() for name in self.model.eval_loss_names}

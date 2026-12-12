@@ -1,3 +1,4 @@
+import { request } from "./request";
 import type { LiveSnapshot } from "./types";
 
 export interface RunNode {
@@ -7,6 +8,9 @@ export interface RunNode {
   path: string;
   run_dir: string;
   has_db: boolean;
+  writer_active?: boolean;
+  comments_revision?: string;
+  profile_revision?: string;
   has_profile?: boolean;
   has_best: boolean;
   has_last: boolean;
@@ -28,6 +32,7 @@ export interface RunSummary {
   node: RunNode;
   meta: Record<string, string>;
   hparams: Record<string, unknown> | string | null;
+  normalized_hparams?: unknown;
   scalar_tags: string[];
   figure_tags: string[];
 }
@@ -42,26 +47,27 @@ function encodePath(dataset: string, model: string, run: string): string {
 }
 
 export async function fetchTree(): Promise<TreeResponse> {
-  const r = await fetch("/api/tree");
+  const r = await request("/api/tree");
   return r.json();
 }
 
 export async function fetchLiveStatus(): Promise<LiveSnapshot> {
-  const r = await fetch("/api/status");
+  const r = await request("/api/status");
   return r.json();
 }
 
-export async function fetchRunSummary(dataset: string, model: string, run: string): Promise<RunSummary> {
-  const r = await fetch(`/api/runs/${encodePath(dataset, model, run)}/summary`);
+export async function fetchRunSummary(dataset: string, model: string, run: string, signal?: AbortSignal): Promise<RunSummary> {
+  const r = await request(`/api/runs/${encodePath(dataset, model, run)}/summary`, { signal });
   return r.json();
 }
 
 export async function fetchScalars(
   dataset: string, model: string, run: string,
-  tag: string, maxPoints = 2000,
+  tag: string, maxPoints: number | null = 2000, signal?: AbortSignal,
 ): Promise<{ tag: string; points: ScalarPoint[] }> {
-  const params = new URLSearchParams({ tag, max_points: String(maxPoints) });
-  const r = await fetch(`/api/runs/${encodePath(dataset, model, run)}/scalars?${params}`);
+  const params = new URLSearchParams({ tag });
+  if (maxPoints != null) params.set("max_points", String(maxPoints));
+  const r = await request(`/api/runs/${encodePath(dataset, model, run)}/scalars?${params}`, { signal });
   return r.json();
 }
 
@@ -69,7 +75,7 @@ export async function fetchFigureIndex(
   dataset: string, model: string, run: string, tag: string,
 ): Promise<{ tag: string; entries: FigureEntry[] }> {
   const params = new URLSearchParams({ tag });
-  const r = await fetch(`/api/runs/${encodePath(dataset, model, run)}/figures?${params}`);
+  const r = await request(`/api/runs/${encodePath(dataset, model, run)}/figures?${params}`);
   return r.json();
 }
 
@@ -83,7 +89,7 @@ export function figureBlobUrl(
 export async function saveComments(
   dataset: string, model: string, run: string, comments: string,
 ): Promise<void> {
-  await fetch(`/api/runs/${encodePath(dataset, model, run)}/comments`, {
+  await request(`/api/runs/${encodePath(dataset, model, run)}/comments`, {
     method: "POST", headers: jsonHeaders, body: JSON.stringify({ comments }),
   });
 }
@@ -91,7 +97,7 @@ export async function saveComments(
 export async function setStarred(
   dataset: string, model: string, run: string, starred: boolean,
 ): Promise<void> {
-  await fetch(`/api/runs/${encodePath(dataset, model, run)}/star`, {
+  await request(`/api/runs/${encodePath(dataset, model, run)}/star`, {
     method: "POST", headers: jsonHeaders, body: JSON.stringify({ starred }),
   });
 }
@@ -99,19 +105,19 @@ export async function setStarred(
 export async function setColor(
   dataset: string, model: string, run: string, color: string | null,
 ): Promise<void> {
-  await fetch(`/api/runs/${encodePath(dataset, model, run)}/color`, {
+  await request(`/api/runs/${encodePath(dataset, model, run)}/color`, {
     method: "POST", headers: jsonHeaders, body: JSON.stringify({ color }),
   });
 }
 
 export async function openRunFolder(dataset: string, model: string, run: string): Promise<void> {
-  await fetch(`/api/runs/${encodePath(dataset, model, run)}/open_folder`, { method: "POST" });
+  await request(`/api/runs/${encodePath(dataset, model, run)}/open_folder`, { method: "POST" });
 }
 
 export async function getDeleteToken(
   dataset: string, model: string, run: string,
 ): Promise<string> {
-  const r = await fetch(`/api/runs/${encodePath(dataset, model, run)}/delete_token`);
+  const r = await request(`/api/runs/${encodePath(dataset, model, run)}/delete_token`);
   const j = await r.json();
   return j.confirm_token as string;
 }
@@ -119,19 +125,19 @@ export async function getDeleteToken(
 export async function deleteRun(
   dataset: string, model: string, run: string, token: string,
 ): Promise<Response> {
-  return fetch(`/api/runs/${encodePath(dataset, model, run)}`, {
+  return request(`/api/runs/${encodePath(dataset, model, run)}`, {
     method: "DELETE", headers: jsonHeaders, body: JSON.stringify({ confirm_token: token }),
   });
 }
 
 export async function fetchGlobalSettings(): Promise<Record<string, unknown>> {
-  const r = await fetch("/api/global_settings");
+  const r = await request("/api/global_settings");
   return r.json();
 }
 
-export async function saveGlobalSettings(patch: Record<string, unknown>): Promise<void> {
-  await fetch("/api/global_settings", {
-    method: "POST", headers: jsonHeaders, body: JSON.stringify(patch),
+export async function writeSettings(patch: Record<string, unknown>, expected: Record<string, unknown>): Promise<void> {
+  await request("/api/global_settings", {
+    method: "POST", headers: { ...jsonHeaders, "X-Settings-Check": "1" }, body: JSON.stringify({ patch, expected }),
   });
 }
 
@@ -146,7 +152,6 @@ export interface ComparisonRun {
 }
 
 export async function fetchComparison(signal: AbortSignal): Promise<ComparisonRun[]> {
-  const response = await fetch("/api/comparison", { signal });
-  if (!response.ok) throw new Error(`Comparison request failed (${response.status})`);
+  const response = await request("/api/comparison", { signal });
   return response.json();
 }

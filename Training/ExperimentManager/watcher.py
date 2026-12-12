@@ -23,6 +23,7 @@ class TreeWatcher:
         self.broadcaster = broadcaster
         self.poll_interval = poll_interval
         self._task: asyncio.Task | None = None
+        self._wake = asyncio.Event()
         self._last_signature: str = ""
         self._last_tree: dict[str, Any] = {"runs_root": str(runs_root), "datasets": {}}
 
@@ -39,6 +40,9 @@ class TreeWatcher:
                 pass
             self._task = None
 
+    def refresh(self) -> None:
+        self._wake.set()
+
     def snapshot(self) -> dict[str, Any]:
         return dict(self._last_tree)
 
@@ -53,4 +57,8 @@ class TreeWatcher:
                     await self.broadcaster.broadcast({"type": "tree_updated", "payload": tree})
             except Exception:
                 log.exception("tree watcher error")
-            await asyncio.sleep(self.poll_interval)
+            try:
+                await asyncio.wait_for(self._wake.wait(), self.poll_interval)
+                self._wake.clear()
+            except asyncio.TimeoutError:
+                pass

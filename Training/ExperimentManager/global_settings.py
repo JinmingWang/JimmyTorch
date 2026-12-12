@@ -62,9 +62,24 @@ class GlobalSettings:
                     out[row["key"]] = row["value"]
             return out
 
-    def merge(self, patch: dict[str, Any]) -> None:
-        for k, v in patch.items():
-            self.set(k, v)
+    def merge(self, patch: dict[str, Any], expected: dict | None = None) -> bool:
+        """Apply one atomic edit. Retries after a lost response are idempotent."""
+        with self._lock:
+            conn = self._ensure()
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                if expected is not None:
+                    for key, value in patch.items():
+                        row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+                        current = json.loads(row["value"]) if row else None
+                        if current != expected.get(key) and current != value:
+                            return False
+                conn.executemany(
+                    "INSERT INTO settings(key, value) VALUES(?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    [(k, json.dumps(v, default=str)) for k, v in patch.items()],
+                )
+                return True
 
     def close(self) -> None:
         with self._lock:

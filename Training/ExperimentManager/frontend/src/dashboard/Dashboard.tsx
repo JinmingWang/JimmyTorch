@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { usePollRuns } from "../state/runData";
+import { attempt } from "../state/saves";
+import { TrainingStrip } from "../section1_live/TrainingStrip";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { Comparison } from "../comparison/Comparison";
 import { useLiveStore } from "../state/liveStore";
@@ -18,7 +21,10 @@ const EMPTY_PROGRESS = {
 };
 
 export function Dashboard({ comparison = false }: { comparison?: boolean }) {
+  usePollRuns();
   const snapshot = useLiveStore((s) => s.snapshot);
+  const panel = useRef<HTMLElement>(null);
+  const history = useLiveStore((s) => s.history);
   const wsState = useLiveStore((s) => s.wsState);
   const selectedKey = useUIStore((s) => s.selectedKey);
   const tree = useUIStore((s) => s.tree);
@@ -29,7 +35,7 @@ export function Dashboard({ comparison = false }: { comparison?: boolean }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
-    void loadTree();
+    void attempt(loadTree);
   }, [loadTree]);
 
   // Support deep-linking: ?dataset=…&model=…&run=… selects that run once on mount.
@@ -67,11 +73,11 @@ export function Dashboard({ comparison = false }: { comparison?: boolean }) {
             </svg>}
             {comparison ? "← Dashboard" : "Compare models →"}
           </Link>
-          <ThemeToggle reload={!comparison} />
+          <ThemeToggle />
         </div>
       </header>
 
-      {!comparison && <section className="section section-live">
+      {!comparison && <section className="section section-live" ref={panel}>
         <h2 className="section-heading">Current Training</h2>
         <TrainingStatus
           status={snapshot?.status ?? "idle"}
@@ -84,13 +90,18 @@ export function Dashboard({ comparison = false }: { comparison?: boolean }) {
             progress={snapshot?.progress ?? EMPTY_PROGRESS}
             system={snapshot?.system ?? {}}
             nodes={snapshot?.nodes}
+            samples={history?.samples}
           />
           <LearningRateControl
+            key={snapshot?.run?.id}
+            runId={wsState === "open" && snapshot?.connected ? snapshot.run?.id : null}
+            samples={history?.samples}
             learningRate={snapshot?.learning_rate ?? { applied: null, pending: null }}
           />
         </div>
       </section>}
 
+      {!comparison && <TrainingStrip panel={panel} />}
       <section className="section section-manage">
         {!comparison && <h2 className="section-heading">Experiment Management</h2>}
         <div className={`manage-layout${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>

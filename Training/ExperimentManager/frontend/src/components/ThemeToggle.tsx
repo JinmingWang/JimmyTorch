@@ -1,12 +1,11 @@
 import { useUIStore } from "../state/uiStore";
 
-export function ThemeToggle({ reload = true }: { reload?: boolean }) {
+export function ThemeToggle() {
   const theme = useUIStore((s) => s.theme);
   const setTheme = useUIStore((s) => s.setTheme);
   const next = theme === "light" ? "dark" : "light";
   const switchTheme = async () => {
     await setTheme(next);
-    if (reload) window.location.reload();
   };
   return (
     <button
