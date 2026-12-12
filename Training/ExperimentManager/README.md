@@ -38,3 +38,109 @@ Set `experiment.run_mode` before `start()` or use the logger's keyword `mode`.
   checkpoints, figures and metadata. To restore, stop all writers, move the new
   outputs aside and restore matching archived directories together. Separate
   checkpoint and log volumes can require manual recovery after a partial move.
+
+## Dashboard behavior
+
+The UI refreshes open active runs every ten seconds. A committed close time
+invalidates the run's cached histories, summary and figure indices. Profile
+changes invalidate the comparison and summary. Use **Refresh** after editing an
+old database outside the monitor. A refresh keeps the selection, markers, zoom
+and current comment draft. Save comments before switching runs.
+
+The settings database still uses the same keys. The browser coalesces pending
+writes, and the server checks the last seen values of edited keys in one
+transaction. If a save fails, keep the tab open and use **Retry**. If another
+tab changed the same key, copy your draft, reload and reconcile the newer value.
+All notes share one key. An older server accepts flat settings patches without
+the two-tab check. Restart the monitor at a convenient training break and reload
+the page to enable the new server behavior. Restarting the monitor does not
+upgrade a trainer already running. Launch new trainers from the matching code.
+
+**Skip** counts plotted points separately for each run before the bias-corrected
+moving average and axis fitting. The chart keeps short histories (up to 500
+records) and sparse epoch logs intact. For longer logs where most recent steps
+are consecutive, each occupied 500-step interval contributes a point, with the
+first and last endpoints preserved. At this transition the plotted count can
+decrease. A large Skip can temporarily hide a growing run. Lower it to see more
+points. Skipping never changes the database or comparison values.
+
+Comparison metrics use retained observations. The newest 200 per tag are exact
+under the default 10,000-row cap. A uniform random older row is removed on each
+overflow. Last means greatest step with the newest row breaking ties. Lowest
+and Highest include all retained observations. Exact-step, last-N, common-step
+and trapezoidal area calculations use the last finite observation per step.
+The UI shows each area interval. Interpolation between retained observations
+can span gaps. Lifetime extrema would require additional data unavailable for
+historical runs, so they are deliberately omitted.
+
+## Maintenance map
+
+| Responsibility | Source |
+| --- | --- |
+| Registration, command acknowledgement, expiry | `client.py`, `live_state.py`, `Distributed/Reporting.py` |
+| HTTP, WebSocket and run reads | `server.py`, `run_routes.py`, `watcher.py` |
+| Writer locks, lifecycle and retention | `ownership.py`, `logger.py`, `storage.py` |
+| Parameter normalization and retained statistics | `comparison.py`, `frontend/src/comparison/` |
+| Tree, preferences, persistence and cache | `frontend/src/state/{runTree,preferences,saves,runData}.ts` |
+| Charts and synchronized figures | `frontend/src/section2_manage/curves/` |
+| Notes and component styles | `frontend/src/section2_manage/NotesSection.tsx`, `frontend/src/styles/manage/` |
+
+## Verification record · 12 December 2026
+
+The local baseline was 7350080 with 28 pending frontend changes. The workload
+used four runs, four tags, 10,000 rows per tag, one active writer, three
+completed histories, and a comparison request every second. Chrome measured
+status responses during an 11-second window on a disposable loopback server.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Scalar requests | 16 | 4 |
+| Requests for completed histories | 12 | 0 |
+| Encoded scalar response bytes | 12,304,168 | 3,076,042 |
+| Status p95 / peak in ms | 1.6 / 189.4 | 1.6 / 6.1 |
+| Median four-tag write at 9,000 in ms | 0.531 | 0.521 |
+| Median four-tag write at 10,000 in ms | 4.195 | 0.852 |
+| Synthetic CPU steps/s below cap | 1,422 | 1,453 |
+| Synthetic CPU steps/s at cap | 226 | 961 |
+
+The write test uses 120 iterations of a single-thread CPU linear layer.
+At capacity the SQLite deletion averaged 3.609 ms per batch before indexed
+random selection and 0.240 ms after. WAL mode, synchronous settings and the
+commit per batch are unchanged. These are single local runs. Peak timing varies
+with scheduling. End-to-end Teeth training throughput was not measured.
+
+The root test suite with optional Teeth integration passed 178 tests. Six
+CUDA-dependent tests were skipped. CPU/Gloo ran locally. Physical multi-host
+training and two-GPU CUDA still need hardware validation. Existing aiohttp app
+key warnings and test-time state replacement warnings remain. The clean frontend
+build passed 31 tests. Chrome checked successful and failed completion, delayed
+profiles, conflicting edits, timeouts, both themes, live telemetry, sticky
+header, controls, Skip, log zoom/reset, Pareto, grouped bars, parameter differences,
+synchronized figures and curve/grid PNG exports.
+
+For a repeat run, use the training environment with pytest, aiohttp, PyTorch and
+matplotlib. Set `JIMMYTORCH_TEETH_TRAINER` to the external Trainer.py and add
+the parent of JimmyTorch to `PYTHONPATH` for the optional five Teeth cases.
+The browser workload needs Playwright resolvable by Node and Chromium installed.
+Set `CHROME_BIN` if using a local Chrome executable. The workload serves only
+temporary synthetic data and requires no existing dashboard.
+
+```sh
+python -m pytest -q
+(cd Training/ExperimentManager/frontend && npm ci && npm test && npm run build)
+python benchmarks/monitor.py /tmp/monitor-results --mode regression
+python benchmarks/monitor.py /tmp/monitor-results --mode failure
+python benchmarks/monitor.py /tmp/monitor-results --mode bench
+```
+
+The Teeth host project keeps two integration files outside JimmyTorch Git.
+`TrainEvalTest/Experiment.py` reserves both outputs before writing and avoids
+an initial checkpoint overwrite on resume. `TrainEvalTest/Trainer.py` retains
+per-batch logging, closes owned figures and finalizes progress and errors. Keep
+these files with the host project when moving the checkout. Their reviewed SHA-256
+digests are recorded below.
+
+```text
+81c4ab905a2a957ce1a329b7be389b7480526ba7f6ecc52ab43246578578a88b  TrainEvalTest/Experiment.py
+96c4e04424ad8cbfd7c4b5cf7028dc8ae82c279fa32709b935362606ebdcf38a  TrainEvalTest/Trainer.py
+```

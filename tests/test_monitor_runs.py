@@ -99,10 +99,14 @@ def test_reuse_resume_and_archive(tmp_path):
     assert (archived / "last.pth").read_bytes() == b"checkpoint"
     with closing(sqlite3.connect(archived / RUN_DB_FILENAME)) as db:
         assert db.execute("SELECT blob FROM figures").fetchone() == (b"old",)
+    (run / "model_profile.json").write_text('{"forward_flops":999}')
     with begin("resume") as resumed:
         assert resumed.step_offset == 1
         assert not resumed.get_meta("closed_at") and not resumed.get_meta("error_message")
         resumed.log_scalars(1, LR=.02, loss=6)
+        measurements = comparison_rows(tmp_path, {"D": {"M": ["A"]}})[0]["measurements"]
+        assert "iterations_per_second" not in measurements
+        assert "forward_flops" not in measurements
         assert [(step, v) for step, _, v in storage.read_scalars(resumed._conn, "loss")] == [(1, 8), (2, 6)]
     assert scan_run("D", "M", "A", tmp_path)["status"] == "done"
 

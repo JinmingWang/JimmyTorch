@@ -95,10 +95,10 @@ def _metrics(conn):
     return {tag: {"lowest": low, "highest": high, "last": last} for tag, low, high, last in rows}
 
 
-def _throughput(conn):
+def _throughput(conn, offset):
     # LR is written against the trainer's global iteration, including distributed runs.
-    first = conn.execute("SELECT step, wall_time FROM scalars WHERE tag='LR' "
-                         "ORDER BY step, rowid LIMIT 1").fetchone()
+    first = conn.execute("SELECT step, wall_time FROM scalars WHERE tag='LR' AND step > ? "
+                         "ORDER BY step, rowid LIMIT 1", (offset,)).fetchone()
     last = conn.execute("SELECT step, wall_time FROM scalars WHERE tag='LR' "
                         "ORDER BY step DESC, rowid DESC LIMIT 1").fetchone()
     if first and last and last[0] > first[0] and last[1] > first[1]:
@@ -132,9 +132,13 @@ def _read_run(run_dir):
             conn.execute("BEGIN")
             try:
                 meta = dict(conn.execute("SELECT key, value FROM meta WHERE key IN "
-                                         "('parameters','hparams','model_profile','iterations_per_second')"))
+                                         "('parameters','hparams','model_profile','iterations_per_second','step_offset')"))
             except sqlite3.DatabaseError:
                 meta = {}
+            if meta.get("step_offset") not in (None, "0"):
+                # An older standalone profile predates this resumed attempt.
+                for key in ("parameters", "forward_flops", "forward_macs"):
+                    measurements.pop(key, None)
             try:
                 recorded = json.loads(meta.get("model_profile") or "{}")
                 if isinstance(recorded, dict):
@@ -156,7 +160,7 @@ def _read_run(run_dir):
                 metrics = _metrics(conn)
                 rate = _number(float(meta.get("iterations_per_second") or 0))
                 if not rate or rate <= 0:
-                    rate = _throughput(conn)
+                    rate = _throughput(conn, int(meta.get("step_offset") or 0) or -1)
                 if rate is not None:
                     measurements["iterations_per_second"] = rate
             except (sqlite3.DatabaseError, ValueError, TypeError):
