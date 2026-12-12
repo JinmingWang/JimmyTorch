@@ -15,8 +15,8 @@ export function usePollRuns() {
 function version(node: RunNode | null, poll: number, manual: number, summary: boolean) {
   if (!node) return null;
   const active = !node.closed_at && (node.writer_active || ["training","evaluating"].includes(node.status));
-  return [node.created_at, node.closed_at, active ? poll : node.updated_at, manual,
-    summary ? node.profile_revision : null, summary ? node.comments_revision : null];
+  return [node.created_at, node.closed_at, active ? poll : node.closed_at ?? node.updated_at, manual,
+    summary ? node.profile_revision ?? node.has_profile : null, summary ? node.comments_revision : null];
 }
 
 export function useRevision(keys: string[], summary = false) {

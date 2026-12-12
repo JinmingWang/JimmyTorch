@@ -17,14 +17,13 @@ export interface RunSeries {
 export function useCurveData(tag: string, runKeys: string[], skipInitial: number, smoothing: number) {
   const revision = useRevision(runKeys);
   const loadedTree = useUIStore((s) => s.loadedTree);
-
-
+  const [error, setError] = useState(false);
   const [sampled, setSampled] = useState<RunSeries[]>([]);
 
   const appearance = useUIStore(s => JSON.stringify(runKeys.map(k => findRun(s.tree, k)?.color)));
-  const liveKey = useLiveStore(({snapshot: live}) => {
+  const liveKey = useLiveStore(({snapshot: live, wsState}) => {
     const r = live?.run;
-    return live?.connected && r?.dataset && r.model && r.run_name
+    return wsState === "open" && live?.connected && r?.dataset && r.model && r.run_name
       ? keyOf({ dataset: r.dataset, model: r.model, run_name: r.run_name }) : null;
   });
   useEffect(() => {
@@ -36,8 +35,8 @@ export function useCurveData(tag: string, runKeys: string[], skipInitial: number
       return { runKey: keyOf(node), color: effectiveColor(node), isLive: false,
         points: bucketDownsample(resp.points) };
     })).then(data => {
-      if (!cancelled) setSampled(data);
-    }).catch(() => { /* Keep the previous chart until retry. */ });
+      if (!cancelled) { setSampled(data); setError(false); }
+    }).catch(() => { if (!cancelled) setError(true); });
     return () => { cancelled = true; };
   }, [tag, revision, loadedTree, appearance]);
 
@@ -45,5 +44,5 @@ export function useCurveData(tag: string, runKeys: string[], skipInitial: number
     ...s, isLive: s.runKey === liveKey, ...visibleCurve(s.points, skipInitial, smoothing),
   })), [sampled, skipInitial, smoothing, liveKey]);
 
-  return { sampled, displayed };
+  return { sampled, displayed, error };
 }

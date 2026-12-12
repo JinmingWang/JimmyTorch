@@ -26,8 +26,10 @@ export const runTree: StateCreator<UIState, [], [], RunTree> = (set, get) => ({
   tree: null,
   loadedTree: false,
   async loadTree() {
+    const previous = get().tree;
     const t = await fetchTree();
-    set({ tree: t, loadedTree: true });
+    // A more recent websocket snapshot can arrive while the GET is pending.
+    if (get().tree === previous) set({ tree: t, loadedTree: true });
   },
 
   applyTreeUpdate(t) {

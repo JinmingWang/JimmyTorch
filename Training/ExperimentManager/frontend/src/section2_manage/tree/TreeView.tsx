@@ -52,7 +52,7 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
   const select = useUIStore((s) => s.select);
   const setChecked = useUIStore((s) => s.setChecked);
   const toggleChecked = useUIStore((s) => s.toggleChecked);
-  const liveRun = useLiveStore((s) => s.snapshot?.run);
+  const liveRun = useLiveStore((s) => s.wsState === "open" && s.snapshot?.connected ? s.snapshot.run : null);
   const liveStatus = useLiveStore((s) => s.snapshot?.status);
   const [query, setQuery] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());

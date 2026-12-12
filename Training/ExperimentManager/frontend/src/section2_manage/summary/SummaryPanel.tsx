@@ -49,6 +49,7 @@ function Details({selectedKey}: {selectedKey: string}) {
   if (!summary) return <div className="summary-empty">{error ?? "Loading…"}</div>;
   const comments = draft ?? initialComments;
   const current = node || summary.node;
+  const protectedRun = current.writer_active ?? ["training", "evaluating"].includes(current.status);
   const dirty = comments !== initialComments;
   const k = parseKey(selectedKey);
 
@@ -93,8 +94,8 @@ function Details({selectedKey}: {selectedKey: string}) {
         <button
           type="button"
           className="btn-danger"
-          disabled={current.writer_active}
-          title={current.writer_active ? "Cannot delete while the trainer owns this run" : undefined}
+          disabled={protectedRun}
+          title={protectedRun ? "Cannot delete while the trainer owns this run" : undefined}
           onClick={() => setConfirming(true)}
         >
           🗑 Delete
@@ -166,7 +167,7 @@ function Details({selectedKey}: {selectedKey: string}) {
         </dl>
       </div>
 
-      {confirming && !current.writer_active && (
+      {confirming && !protectedRun && (
         <DeleteConfirm
           runKey={k}
           onCancel={() => setConfirming(false)}

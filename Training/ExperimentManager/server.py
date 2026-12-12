@@ -45,7 +45,10 @@ class Broadcaster:
             self._clients.discard(ws)
 
     async def broadcast(self, message: dict) -> None:
-        payload = json.dumps(message, allow_nan=False, default=str)
+        if message.get("type") == "tree_updated":
+            payload = await asyncio.to_thread(json.dumps, message, allow_nan=False, default=str)
+        else:
+            payload = json.dumps(message, allow_nan=False, default=str)
         async with self._lock:
             targets = list(self._clients)
         for ws in targets:
@@ -136,7 +139,7 @@ async def handle_status(request: web.Request) -> web.Response:
 
 async def handle_get_global_settings(request: web.Request) -> web.Response:
     settings: GlobalSettings = request.app["global_settings"]
-    return web.json_response(await asyncio.to_thread(settings.all))
+    return web.json_response(await asyncio.to_thread(settings.all), headers={"X-Settings-Check": "1"})
 
 
 async def handle_post_global_settings(request: web.Request) -> web.Response:
@@ -167,7 +170,7 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
         snap = await state.get_snapshot()
         await ws.send_str(json.dumps({"type": "live_snapshot", "payload": snap}, default=str))
         tree = watcher.snapshot()
-        await ws.send_str(json.dumps({"type": "tree_updated", "payload": tree}, default=str))
+        await ws.send_str(await asyncio.to_thread(json.dumps, {"type": "tree_updated", "payload": tree}, default=str))
         async for msg in ws:
             if msg.type == WSMsgType.TEXT:
                 # Client → server messages (subscribe_run, etc.) reserved for future use.

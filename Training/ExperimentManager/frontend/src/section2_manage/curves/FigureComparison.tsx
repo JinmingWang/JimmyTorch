@@ -26,6 +26,7 @@ export function FigureComparison({ nodes, tags, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const revision = useRevision(nodes.map(keyOf));
   const [tag, setTag] = useState(tags[0]);
+  const previousTag = useRef(tag);
   const [sources, setSources] = useState<Source[]>([]);
   const [steps, setSteps] = useState<number[]>([]);
   const [index, setIndex] = useState(0);
@@ -66,10 +67,14 @@ export function FigureComparison({ nodes, tags, close }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    setSources([]);
-    setSteps([]);
-    setDecoded(null);
-    setPlaying(false);
+    const changed = previousTag.current !== tag;
+    previousTag.current = tag;
+    if (changed) {
+      setSources([]);
+      setSteps([]);
+      setDecoded(null);
+      setPlaying(false);
+    }
     Promise.all(nodes.map(async (node): Promise<Source> => {
       try {
         const result = await figuresFor(node, tag);
@@ -80,7 +85,11 @@ export function FigureComparison({ nodes, tags, close }: Props) {
       const timeline = [...new Set(results.flatMap((s) => s.steps))].sort((x, y) => x - y);
       setSources(results);
       setSteps(timeline);
-      setIndex(Math.max(0, timeline.length - 1));
+      setIndex(current => {
+        const selected = timeline.indexOf(steps[current]);
+        return changed || current === steps.length - 1 || selected < 0
+          ? Math.max(0, timeline.length - 1) : selected;
+      });
     });
     return () => { cancelled = true; };
   }, [tag, revision]);

@@ -50,7 +50,7 @@ class TreeWatcher:
         while True:
             try:
                 tree = await asyncio.get_event_loop().run_in_executor(None, scan_tree, self.runs_root)
-                sig = json.dumps(tree, sort_keys=True, default=str)
+                sig = await asyncio.to_thread(json.dumps, tree, sort_keys=True, default=str)
                 if sig != self._last_signature:
                     self._last_signature = sig
                     self._last_tree = tree

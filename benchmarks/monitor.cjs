@@ -44,6 +44,23 @@ async function exercise(browser) {
     await el(".manage-tree").scrollIntoViewIfNeeded();
     await shot("mobile-tree");
   }
+  if (mode==="failure") {
+    const comments = el(".summary-panel textarea");
+    await comments.fill("recoverable");
+    // Simulate a caller that receives no HTTP response at all.
+    await page.route("**/comments", () => {}, {times:1});
+    const save = el(".summary-actions-inline button").first();
+    await save.click();
+    assert((await page.request.post(url+"/test-finish",{data:{run_id:"active",status:"error"}})).ok());
+    await el('.figure-card img[alt$="11000"]').waitFor();
+    await el(".summary-meta dd").filter({hasText:"error"}).waitFor();
+    await el(".curve-live-pill").first().waitFor({state:"detached"});
+    await el(".summary-panel [role=alert]").waitFor({timeout:16000});
+    assert.equal(await comments.inputValue(),"recoverable");
+    await save.click();
+    await save.waitFor({state:"detached"});
+    console.log("Error completion and timed-out comment retry passed");
+  }
   if (mode==="regression") {
     const button = name => page.getByRole("button",{name,exact:true});
     const wait = async (fn, label) => {

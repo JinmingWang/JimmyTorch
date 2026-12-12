@@ -38,7 +38,7 @@ def _open_run_db(run_dir: Path) -> Optional[Any]:
     db_path = run_dir / RUN_DB_FILENAME
     if not db_path.is_file():
         return None
-    return storage.open_db(str(db_path))
+    return storage.open_existing(db_path)
 
 
 async def handle_tree(request: web.Request) -> web.Response:
@@ -46,7 +46,7 @@ async def handle_tree(request: web.Request) -> web.Response:
     tree = watcher.snapshot()
     if not tree.get("datasets"):
         tree = await asyncio.get_event_loop().run_in_executor(None, scan_tree, _runs_root(request))
-    return web.json_response(tree)
+    return await asyncio.to_thread(web.json_response, tree)
 
 
 async def handle_comparison(request: web.Request) -> web.Response:
@@ -54,22 +54,26 @@ async def handle_comparison(request: web.Request) -> web.Response:
     datasets = request.app["watcher"].snapshot()["datasets"]
     if not datasets:
         datasets = (await asyncio.to_thread(scan_tree, root))["datasets"]
-    return web.json_response(await asyncio.to_thread(comparison_rows, root, datasets))
+    return await asyncio.to_thread(lambda: web.json_response(comparison_rows(root, datasets)))
 
 
-async def handle_run_summary(request: web.Request) -> web.Response:
-    try:
-        run_dir = _resolve_run_dir_from_request(request)
-    except ValueError:
-        return web.json_response({"error": "invalid path"}, status=400)
+def _read(handler):
+    """Snapshot the HTTP arguments before doing file I/O and encoding on a worker."""
+    async def route(request: web.Request) -> web.Response:
+        try:
+            directory = _resolve_run_dir_from_request(request)
+        except ValueError:
+            return web.json_response({"error": "invalid path"}, status=400)
+        async with request.app["read_slots"]:
+            return await asyncio.to_thread(handler, directory, dict(request.query), _runs_root(request))
+    return route
+
+
+def handle_run_summary(run_dir: Path, query: dict, root: Path) -> web.Response:
     if not run_dir.is_dir():
         return web.json_response({"error": "not found"}, status=404)
-    node = scan_run(
-        request.match_info["dataset"],
-        request.match_info["model"],
-        request.match_info["run"],
-        _runs_root(request),
-    )
+    dataset, model, run = run_dir.relative_to(root.resolve()).parts
+    node = scan_run(dataset, model, run, root)
     conn = _open_run_db(run_dir)
     meta: dict[str, Any] = {}
     scalar_tags: list[str] = []
@@ -91,17 +95,13 @@ async def handle_run_summary(request: web.Request) -> web.Response:
     })
 
 
-async def handle_run_scalars(request: web.Request) -> web.Response:
-    try:
-        run_dir = _resolve_run_dir_from_request(request)
-    except ValueError:
-        return web.json_response({"error": "invalid path"}, status=400)
-    tag = request.query.get("tag")
+def handle_run_scalars(run_dir: Path, query: dict, root: Path) -> web.Response:
+    tag = query.get("tag")
     if not tag:
         return web.json_response({"error": "missing tag"}, status=400)
-    max_points = _int_or_none(request.query.get("max_points"))
-    step_min = _int_or_none(request.query.get("step_min"))
-    step_max = _int_or_none(request.query.get("step_max"))
+    max_points = _int_or_none(query.get("max_points"))
+    step_min = _int_or_none(query.get("step_min"))
+    step_max = _int_or_none(query.get("step_max"))
     conn = _open_run_db(run_dir)
     if conn is None:
         return web.json_response({"tag": tag, "points": []})
@@ -117,12 +117,8 @@ async def handle_run_scalars(request: web.Request) -> web.Response:
     })
 
 
-async def handle_run_figures_index(request: web.Request) -> web.Response:
-    try:
-        run_dir = _resolve_run_dir_from_request(request)
-    except ValueError:
-        return web.json_response({"error": "invalid path"}, status=400)
-    tag = request.query.get("tag")
+def handle_run_figures_index(run_dir: Path, query: dict, root: Path) -> web.Response:
+    tag = query.get("tag")
     if not tag:
         return web.json_response({"error": "missing tag"}, status=400)
     conn = _open_run_db(run_dir)
@@ -138,13 +134,9 @@ async def handle_run_figures_index(request: web.Request) -> web.Response:
     })
 
 
-async def handle_run_figure_blob(request: web.Request) -> web.Response:
-    try:
-        run_dir = _resolve_run_dir_from_request(request)
-    except ValueError:
-        return web.Response(status=400, text="invalid path")
-    tag = request.query.get("tag")
-    step = _int_or_none(request.query.get("step"))
+def handle_run_figure_blob(run_dir: Path, query: dict, root: Path) -> web.Response:
+    tag = query.get("tag")
+    step = _int_or_none(query.get("step"))
     if not tag or step is None:
         return web.Response(status=400, text="missing tag or step")
     conn = _open_run_db(run_dir)
@@ -160,11 +152,7 @@ async def handle_run_figure_blob(request: web.Request) -> web.Response:
     return web.Response(body=blob, content_type=mime)
 
 
-async def handle_run_arch_txt(request: web.Request) -> web.Response:
-    try:
-        run_dir = _resolve_run_dir_from_request(request)
-    except ValueError:
-        return web.Response(status=400, text="invalid path")
+def handle_run_arch_txt(run_dir: Path, query: dict, root: Path) -> web.Response:
     conn = _open_run_db(run_dir)
     arch: Optional[str] = None
     if conn is not None:
@@ -183,12 +171,16 @@ async def handle_run_arch_txt(request: web.Request) -> web.Response:
 
 # ---------- run mutations: comments / star / color / delete / open folder ----------
 
-async def _write_run_meta(run_dir: Path, key: str, value: str) -> None:
+def _write_run_meta(run_dir: Path, key: str, value: str) -> None:
     db_path = run_dir / RUN_DB_FILENAME
-    conn = storage.open_db(str(db_path))
+    if not run_dir.is_dir():
+        raise web.HTTPNotFound(text="Run no longer exists")
+    conn = storage.open_db(str(db_path), create_parent=False)
     try:
         storage.init_run_schema(conn)
         storage.set_meta(conn, key, value)
+        if key == "comments":
+            (run_dir / "comments.txt").write_text(value, encoding="utf-8")
     finally:
         conn.close()
 
@@ -202,8 +194,8 @@ async def handle_post_comments(request: web.Request) -> web.Response:
         return web.json_response({"error": "not found"}, status=404)
     payload = await request.json()
     text = str(payload.get("comments", ""))
-    (run_dir / "comments.txt").write_text(text, encoding="utf-8")
-    await _write_run_meta(run_dir, "comments", text)
+    async with request.app["metadata_lock"]:
+        await asyncio.to_thread(_write_run_meta, run_dir, "comments", text)
     _broadcast_tree_change(request)
     return web.json_response({"ok": True})
 
@@ -217,7 +209,8 @@ async def handle_post_star(request: web.Request) -> web.Response:
         return web.json_response({"error": "not found"}, status=404)
     payload = await request.json()
     starred = bool(payload.get("starred", False))
-    await _write_run_meta(run_dir, "starred", "1" if starred else "0")
+    async with request.app["metadata_lock"]:
+        await asyncio.to_thread(_write_run_meta, run_dir, "starred", "1" if starred else "0")
     _broadcast_tree_change(request)
     return web.json_response({"ok": True, "starred": starred})
 
@@ -233,7 +226,8 @@ async def handle_post_color(request: web.Request) -> web.Response:
     color = payload.get("color")
     if color is not None and not isinstance(color, str):
         return web.json_response({"error": "color must be string or null"}, status=400)
-    await _write_run_meta(run_dir, "color", color or "")
+    async with request.app["metadata_lock"]:
+        await asyncio.to_thread(_write_run_meta, run_dir, "color", color or "")
     _broadcast_tree_change(request)
     return web.json_response({"ok": True, "color": color})
 
@@ -269,7 +263,8 @@ async def handle_delete_run(request: web.Request) -> web.Response:
     if active_dir and Path(active_dir).resolve() == run_dir and live["connected"]:
         raise web.HTTPConflict(text="The trainer is still connected")
     try:
-        await asyncio.to_thread(_delete_inactive, run_dir)
+        async with request.app["metadata_lock"]:
+            await asyncio.to_thread(_delete_inactive, run_dir)
     except RunBusy as exc:
         raise web.HTTPConflict(text=str(exc)) from exc
     except FileNotFoundError as exc:
@@ -334,14 +329,18 @@ def _int_or_none(v: Any) -> Optional[int]:
 
 
 def add_run_routes(app: web.Application) -> None:
+    # Parallel SQLite iterators contend for the GIL on each row. Bound them so
+    # other HTTP handlers and telemetry keep getting scheduled during a refresh.
+    app["read_slots"] = asyncio.Semaphore(2)
+    app["metadata_lock"] = asyncio.Lock()
     # tree + per-run
     app.router.add_get("/api/tree", handle_tree)
     app.router.add_get("/api/comparison", handle_comparison)
-    app.router.add_get("/api/runs/{dataset}/{model}/{run}/summary", handle_run_summary)
-    app.router.add_get("/api/runs/{dataset}/{model}/{run}/scalars", handle_run_scalars)
-    app.router.add_get("/api/runs/{dataset}/{model}/{run}/figures", handle_run_figures_index)
-    app.router.add_get("/api/runs/{dataset}/{model}/{run}/figure_blob", handle_run_figure_blob)
-    app.router.add_get("/api/runs/{dataset}/{model}/{run}/arch_txt", handle_run_arch_txt)
+    app.router.add_get("/api/runs/{dataset}/{model}/{run}/summary", _read(handle_run_summary))
+    app.router.add_get("/api/runs/{dataset}/{model}/{run}/scalars", _read(handle_run_scalars))
+    app.router.add_get("/api/runs/{dataset}/{model}/{run}/figures", _read(handle_run_figures_index))
+    app.router.add_get("/api/runs/{dataset}/{model}/{run}/figure_blob", _read(handle_run_figure_blob))
+    app.router.add_get("/api/runs/{dataset}/{model}/{run}/arch_txt", _read(handle_run_arch_txt))
     app.router.add_get("/api/runs/{dataset}/{model}/{run}/delete_token", handle_get_delete_token)
     app.router.add_post("/api/runs/{dataset}/{model}/{run}/comments", handle_post_comments)
     app.router.add_post("/api/runs/{dataset}/{model}/{run}/star", handle_post_star)

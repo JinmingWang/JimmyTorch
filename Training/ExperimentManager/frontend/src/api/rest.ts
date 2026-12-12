@@ -130,14 +130,19 @@ export async function deleteRun(
   });
 }
 
+// A running pre-upgrade server can serve newer assets before its process restarts.
+let conditionalWrites = false;
 export async function fetchGlobalSettings(): Promise<Record<string, unknown>> {
   const r = await request("/api/global_settings");
+  conditionalWrites = r.headers.get("X-Settings-Check") === "1";
   return r.json();
 }
 
 export async function writeSettings(patch: Record<string, unknown>, expected: Record<string, unknown>): Promise<void> {
   await request("/api/global_settings", {
-    method: "POST", headers: { ...jsonHeaders, "X-Settings-Check": "1" }, body: JSON.stringify({ patch, expected }),
+    method: "POST",
+    headers: conditionalWrites ? { ...jsonHeaders, "X-Settings-Check": "1" } : jsonHeaders,
+    body: JSON.stringify(conditionalWrites ? { patch, expected } : patch),
   });
 }
 

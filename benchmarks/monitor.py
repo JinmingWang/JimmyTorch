@@ -84,7 +84,10 @@ async def exercise(root, output, mode):
     async def finish(request):
         logger.log_scalars(11000, **{"Train/Main":.00001})
         record_figure(logger._conn, "Visualization", 11000, images[0])
-        logger.close()
+        if mode == "failure":
+            logger.close_with_error("fixture failure")
+        else:
+            logger.close()
         return await server.handle_ingest_finish(request)
 
     async def profile(_):
@@ -116,11 +119,11 @@ async def exercise(root, output, mode):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
-    parser.add_argument("--mode", choices=["bench", "regression", "storage"], default="bench")
+    parser.add_argument("--mode", choices=["bench", "regression", "failure", "storage"], default="bench")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        if args.mode != "regression":
+        if args.mode in ("bench", "storage"):
             measure(Path(tmp))
         if args.mode != "storage":
             asyncio.run(exercise(Path(tmp) / "Runs", args.output, args.mode))

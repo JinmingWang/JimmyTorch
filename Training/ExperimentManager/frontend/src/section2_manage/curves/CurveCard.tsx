@@ -21,7 +21,7 @@ export function CurveCard({ tag, runKeys }: Props) {
   const rangeEndVal = useUIStore((s) => s.rangeEnd[tag] ?? null);
   const setRange = useUIStore((s) => s.setRange);
   const fullscreen = useUIStore(s => s.expandedTag === tag);
-  const { sampled, displayed } = useCurveData(tag, runKeys, skipInitial, smoothing);
+  const { sampled, displayed, error } = useCurveData(tag, runKeys, skipInitial, smoothing);
   const reset = useRef<(() => void) | null>(null);
   const maxPoints = Math.max(0, ...sampled.map((s) => s.points.length));
   const allSkipped = maxPoints > 0 && maxPoints <= skipInitial;
@@ -34,6 +34,7 @@ export function CurveCard({ tag, runKeys }: Props) {
   return (
     <div className={["curve-card", fullscreen ? "expanded" : ""].filter(Boolean).join(" ")}>
       <CurveToolbar tag={tag} skipInitial={skipInitial} hasLive={hasLive} doReset={() => reset.current?.()} />
+      {error && <div role="alert">History unavailable. Click Refresh to retry.</div>}
       {allSkipped ? <div className="curve-plot-wrap">
         <div className="curve-empty">No points left. Lower Skip below {maxPoints} to show the curve.</div>
       </div> : <UPlotWrap

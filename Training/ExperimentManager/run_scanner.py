@@ -20,7 +20,7 @@ from .constants import RUN_DB_FILENAME
 
 def _safe_read_meta(db_path: Path) -> dict[str, Any]:
     try:
-        conn = storage.open_db(str(db_path))
+        conn = storage.open_existing(db_path)
         try:
             meta = storage.all_meta(conn)
         finally:

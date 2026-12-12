@@ -15,6 +15,7 @@ import os
 import random
 import sqlite3
 import time
+from pathlib import Path
 from typing import Iterable, Optional, Sequence
 
 from .constants import (
@@ -26,10 +27,10 @@ from .constants import (
 
 # ---------- connection ----------
 
-def open_db(path: str) -> sqlite3.Connection:
+def open_db(path: str, *, create_parent: bool = True) -> sqlite3.Connection:
     """Open (creating parent dirs) a SQLite DB in WAL mode with sensible pragmas."""
     parent = os.path.dirname(path)
-    if parent and not os.path.exists(parent):
+    if create_parent and parent and not os.path.exists(parent):
         os.makedirs(parent, exist_ok=True)
     conn = sqlite3.connect(path, check_same_thread=False, timeout=10.0)
     conn.row_factory = sqlite3.Row
@@ -37,6 +38,13 @@ def open_db(path: str) -> sqlite3.Connection:
     conn.execute("PRAGMA synchronous=NORMAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     conn.execute("PRAGMA temp_store=MEMORY;")
+    return conn
+
+
+def open_existing(path: Path) -> sqlite3.Connection:
+    """Read-only access must never recreate a run concurrently removed or archived."""
+    conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+    conn.row_factory = sqlite3.Row
     return conn
 
 
