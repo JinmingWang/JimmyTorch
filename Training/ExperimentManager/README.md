@@ -47,9 +47,21 @@ changes invalidate the comparison and summary. Use **Refresh** after editing an
 old database outside the monitor. A refresh keeps the selection, markers, zoom
 and current comment draft. Save comments before switching runs.
 
-The settings database still uses the same keys. The browser coalesces pending
-writes, and the server checks the last seen values of edited keys in one
-transaction. If a save fails, keep the tab open and use **Retry**. If another
+Each run has a color and a marker shape shared by the tree, curve legends and
+scalar plots. Click the marker beside a run to choose either. **Auto** assigns
+shapes across the full tree, giving similar colors different shapes where
+possible. Filtering and checking runs preserve those assignments. The dashboard
+saves manual choices in `tree.markers`. Hover over a run or a legend row to
+highlight its curves without changing the checked runs.
+
+Markers appear at the cursor, Start, End and both edges of the visible step
+range. Coincident positions share one marker. Zooming and panning move the
+edge markers. A shorter run stops at its own endpoints. Between samples, the
+marker follows the drawn segment while the legend reports the nearest sample.
+
+The browser coalesces pending writes. The server checks the last seen values
+of edited keys in one transaction. If a save fails, keep the tab open and
+use **Retry**. If another
 tab changed the same key, copy your draft, reload and reconcile the newer value.
 All notes share one key. An older server accepts flat settings patches without
 the two-tab check. Restart the monitor at a convenient training break and reload

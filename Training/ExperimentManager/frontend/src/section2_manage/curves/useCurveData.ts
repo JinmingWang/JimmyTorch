@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ScalarPoint } from "../../api/rest";
 import { historyFor, useRevision } from "../../state/runData";
-import { effectiveColor, findRun, keyOf, useUIStore } from "../../state/uiStore";
+import { useShallow } from "zustand/react/shallow";
+import { findRun, keyOf, useUIStore } from "../../state/uiStore";
+import { selectRunStyles, type RunStyle } from "../../state/runMarkers";
 import { useLiveStore } from "../../state/liveStore";
 import { visibleCurve } from "./smooth";
 import { bucketDownsample } from "./downsample";
 
-export interface RunSeries {
+interface Samples {
   runKey: string;
-  color: string;
-  isLive: boolean;
   points: ScalarPoint[];
+}
+
+export interface RunSeries extends Samples, RunStyle {
+  isLive: boolean;
   skipped?: number;
 }
 
@@ -18,9 +22,12 @@ export function useCurveData(tag: string, runKeys: string[], skipInitial: number
   const revision = useRevision(runKeys);
   const loadedTree = useUIStore((s) => s.loadedTree);
   const [error, setError] = useState(false);
-  const [sampled, setSampled] = useState<RunSeries[]>([]);
+  const [sampled, setSampled] = useState<Samples[]>([]);
 
-  const appearance = useUIStore(s => JSON.stringify(runKeys.map(k => findRun(s.tree, k)?.color)));
+  const styles = useUIStore(useShallow(s => {
+    const byKey = selectRunStyles(s);
+    return sampled.map(run => byKey.get(run.runKey));
+  }));
   const liveKey = useLiveStore(({snapshot: live, wsState}) => {
     const r = live?.run;
     return wsState === "open" && live?.connected && r?.dataset && r.model && r.run_name
@@ -32,17 +39,18 @@ export function useCurveData(tag: string, runKeys: string[], skipInitial: number
     const nodes = runKeys.map(k => findRun(useUIStore.getState().tree, k)).filter(n => !!n);
     void Promise.all(nodes.map(async node => {
       const resp = await historyFor(node, tag);
-      return { runKey: keyOf(node), color: effectiveColor(node), isLive: false,
-        points: bucketDownsample(resp.points) };
+      return { runKey: keyOf(node), points: bucketDownsample(resp.points) };
     })).then(data => {
       if (!cancelled) { setSampled(data); setError(false); }
     }).catch(() => { if (!cancelled) setError(true); });
     return () => { cancelled = true; };
-  }, [tag, revision, loadedTree, appearance]);
+  }, [tag, revision, loadedTree]);
 
-  const displayed = useMemo(() => sampled.map((s) => ({
-    ...s, isLive: s.runKey === liveKey, ...visibleCurve(s.points, skipInitial, smoothing),
-  })), [sampled, skipInitial, smoothing, liveKey]);
+  const displayed = useMemo(() => sampled.flatMap((s, i): RunSeries[] => {
+    const style = styles[i];
+    if (!style) return [];
+    return [{ ...s, ...style, isLive: s.runKey === liveKey, ...visibleCurve(s.points, skipInitial, smoothing) }];
+  }), [sampled, styles, skipInitial, smoothing, liveKey]);
 
   return { sampled, displayed, error };
 }

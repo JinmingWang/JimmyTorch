@@ -1,17 +1,35 @@
 /* ---- Color picker ---- */
 
-.color-circle-wrap { position: relative; }
+.color-circle-wrap { display: flex; }
+
+.run-marker {
+  display: inline-block;
+  vertical-align: middle;
+  overflow: visible;
+  stroke: color-mix(in srgb, var(--text-strong) 25%, transparent);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
 
 .color-circle-btn {
-  border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
   cursor: pointer;
-  padding: 0;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  padding: 3px;
+  margin: -3px;
+}
+.color-circle-btn:hover,
+.color-circle-btn[aria-expanded="true"] {
+  outline: 1px solid var(--text-dim);
 }
 
 .color-picker-popover {
   position: fixed;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
   z-index: 1000;
   background: var(--bg-2);
   border: 1px solid var(--border);
@@ -52,6 +70,7 @@
 }
 .color-picker-footer input {
   flex: 1;
+  min-width: 0;
   background: var(--bg-3);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -59,4 +78,35 @@
   padding: 0.15rem 0.3rem;
   font-family: var(--font-mono);
   font-size: 0.72rem;
+}
+
+.marker-picker {
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+}
+.marker-picker-header,
+.marker-picker-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.marker-picker-options { margin-top: 0.3rem; }
+.marker-picker button {
+  display: grid;
+  place-items: center;
+  padding: 0.25rem;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.marker-picker-header button { padding: 0.1rem 0.4rem; }
+.marker-picker button:hover { background: var(--bg-3); }
+.marker-picker button[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 12%, transparent);
 }

@@ -1,11 +1,14 @@
 import type { StateCreator } from "zustand";
 import type { UIState } from "./uiStore";
+import type { Marker } from "./runMarkers";
 import { readSettings, saveGlobalSettings } from "./saves";
 
 export interface ExperimentNote { id: string; title: string; content: string; }
 
 export interface Preferences {
   checkedKeys: Set<string>;
+  markerOverrides: Record<string, Marker>;
+  setRunMarker: (key: string, marker: Marker | null) => void;
 
   theme: "light" | "dark";
 
@@ -42,6 +45,7 @@ export interface Preferences {
 }
 
 const SETTINGS_KEY_CHECKED = "tree.checked";
+const SETTINGS_KEY_MARKERS = "tree.markers";
 const SETTINGS_KEY_THEME = "theme";
 const SETTINGS_KEY_SKIP_INITIAL = "curves.skipInitial";
 const SETTINGS_KEY_SMOOTHING = "curves.smoothing";
@@ -60,6 +64,7 @@ function applyThemeToDocument(t: "light" | "dark") {
 
 export const preferences: StateCreator<UIState, [], [], Preferences> = (set, get) => ({
   checkedKeys: new Set(),
+  markerOverrides: {},
   theme: "light",
   smoothing: {},
   skipInitial: {},
@@ -80,6 +85,7 @@ export const preferences: StateCreator<UIState, [], [], Preferences> = (set, get
     applyThemeToDocument(theme);
     set({
       checkedKeys: checked,
+      markerOverrides: (s[SETTINGS_KEY_MARKERS] as Record<string, Marker>) ?? {},
       theme,
       skipInitial: (s[SETTINGS_KEY_SKIP_INITIAL] as Record<string, number>) ?? {},
       smoothing: (s[SETTINGS_KEY_SMOOTHING] as Record<string, number>) ?? {},
@@ -99,6 +105,14 @@ export const preferences: StateCreator<UIState, [], [], Preferences> = (set, get
 
   async patchGlobalSettings(patch) {
     await saveGlobalSettings(patch);
+  },
+
+  setRunMarker(key, marker) {
+    const next = { ...get().markerOverrides };
+    if (marker) next[key] = marker;
+    else delete next[key];
+    set({ markerOverrides: next });
+    void saveGlobalSettings({ [SETTINGS_KEY_MARKERS]: next });
   },
 
   toggleChecked(key) {

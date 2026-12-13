@@ -8,6 +8,8 @@ import { LegendTable } from "./LegendTable";
 import type { RunSeries } from "./useCurveData";
 import { cssVar, formatStep, formatXAxisStep, formatY, labelForKey } from "./curveFormat";
 import { drawRangeOverlay } from "./drawRangeOverlay";
+import { runMarkerLayer } from "./runMarkerLayer";
+import { useHighlightedRun } from "../runHighlight";
 import { interactions } from "./interactions";
 
 export function UPlotWrap({
@@ -35,6 +37,7 @@ export function UPlotWrap({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const theme = useUIStore(s => s.theme);
+  const highlighted = useHighlightedRun(s => s.key);
   const plotRef = useRef<uPlot | null>(null);
   const rangeRef = useRef<{ start: number | null; end: number | null }>({ start: rangeStartVal, end: rangeEndVal });
   // While a line drag is in progress, suppress the useEffect sync so the in-progress drag isn't wiped by a re-render.
@@ -130,8 +133,10 @@ export function UPlotWrap({
       width: size.w,
       height: size.h,
       padding: [24, 8, 0, 0],
+      focus: { alpha: 0.16 },
       cursor: {
         drag: { x: true, y: true, uni: 0, setScale: true },
+        points: { show: false },
       },
       scales: {
         x: { time: false },
@@ -158,6 +163,7 @@ export function UPlotWrap({
           label: labelForKey(s.runKey),
           stroke: s.color,
           width: s.isLive ? 2.5 : 1.75,
+          points: { show: false },
           spanGaps: true,
         })),
       ],
@@ -170,7 +176,7 @@ export function UPlotWrap({
   // so live data updates go through setData without destroying the plot.
   const optsStructKey = useMemo(
     () =>
-      series.map((s) => `${s.runKey}|${s.color}|${theme}`).join(";") +
+      series.map((s) => `${s.runKey}|${s.color}|${s.marker}|${theme}`).join(";") +
       `#${size.w},${size.h}` +
       `#${xlim[0] ?? "a"},${xlim[1] ?? "a"}` +
       `#${ylim[0] ?? "a"},${ylim[1] ?? "a"}` +
@@ -199,6 +205,7 @@ export function UPlotWrap({
 
     const mouse = interactions({ rangeRef, logScale, mouseDownRef, hasUserZoomedRef,
       draggingLineRef, setCursorIdx, setMenu, setRange, tag });
+    const drawMarkers = runMarkerLayer(series, cssVar("--bg-1", "#fff"));
     const optsWithHooks: Options = {
       ...opts,
       cursor: {
@@ -230,7 +237,11 @@ export function UPlotWrap({
             queueMicrotask(() => { programmaticSetScaleRef.current--; });
           });
         }],
-        draw: [(u) => drawRangeOverlay(u, rangeRef.current, mouse.cursorVisible() ? u.cursor.idx ?? null : null)],
+        draw: [(u) => {
+          const cursor = mouse.cursorVisible() ? u.cursor.idx ?? null : null;
+          drawRangeOverlay(u, rangeRef.current, cursor);
+          drawMarkers(u, rangeRef.current, cursor);
+        }],
         setCursor: [(u) => {
           const idx = u.cursor.idx ?? null;
           setCursorIdx((prev) => prev === idx ? prev : idx);
@@ -268,6 +279,12 @@ export function UPlotWrap({
       reset.current = null;
     };
   }, [optsStructKey]);  // eslint-disable-line react-hooks/exhaustive-deps
+
+  // uPlot can fade the other lines in place without touching data or zoom.
+  const focusIndex = series.findIndex(s => s.runKey === highlighted && s.points.length > 0);
+  useEffect(() => {
+    plotRef.current?.setSeries(focusIndex < 0 ? null : focusIndex + 1, { focus: true });
+  }, [focusIndex, optsStructKey]);
 
   // Data-only refresh: update the existing plot in place so zoom/pan/mid-drag survive.
   // Auto-refits scales only when in default view AND the user is not touching the plot.

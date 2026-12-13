@@ -50,7 +50,7 @@
   user-select: none;
 }
 
-.tree-row:hover { background: var(--bg-3); }
+.tree-row:hover, .tree-row:focus-within { background: var(--bg-3); }
 
 .tree-row-group {
   color: var(--text-strong);

@@ -2,14 +2,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { HexColorPicker } from "react-colorful";
 import { RUN_COLORS } from "../../state/uiStore";
+import { markers, type Marker, type RunStyle } from "../../state/runMarkers";
+import { RunMarker } from "../RunMarker";
 
-interface Props {
-  color: string;
+interface Props extends RunStyle {
+  runName: string;
+  automatic: boolean;
+  onMarkerChange: (marker: Marker | null) => void;
   onChange: (c: string) => void;
-  size?: number;
 }
 
-export function ColorCircle({ color, onChange, size = 14 }: Props) {
+export function ColorCircle({ color, marker, runName, automatic, onMarkerChange, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -81,14 +84,16 @@ export function ColorCircle({ color, onChange, size = 14 }: Props) {
         ref={buttonRef}
         type="button"
         className="color-circle-btn"
-        style={{ background: color, width: size, height: size }}
         onClick={(e) => {
           e.stopPropagation();
           if (open && draft !== color) onChange(draft);
           setOpen((v) => !v);
         }}
-        aria-label="Pick color"
-      />
+        aria-label={`Pick color and marker for ${runName}, ${marker}, ${color}`}
+        aria-expanded={open}
+      >
+        <RunMarker color={color} marker={marker} size={16} />
+      </button>
       {open && createPortal(
         <div
           ref={popoverRef}
@@ -117,9 +122,25 @@ export function ColorCircle({ color, onChange, size = 14 }: Props) {
           <div className="color-picker-footer">
             <input
               type="text"
+              aria-label="Run color"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
             />
+          </div>
+          <div className="marker-picker" role="group" aria-label="Run marker">
+            <div className="marker-picker-header">
+              Marker
+              <button type="button" aria-pressed={automatic} onClick={() => onMarkerChange(null)}
+                title="Choose a marker automatically to distinguish similar colors">Auto</button>
+            </div>
+            <div className="marker-picker-options">
+              {markers.map(shape => (
+                <button key={shape} type="button" title={shape} aria-label={shape}
+                  aria-pressed={!automatic && shape === marker} onClick={() => onMarkerChange(shape)}>
+                  <RunMarker marker={shape} color={draft} size={16} />
+                </button>
+              ))}
+            </div>
           </div>
         </div>,
         document.body,

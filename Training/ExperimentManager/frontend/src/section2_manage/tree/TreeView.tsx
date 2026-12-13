@@ -4,14 +4,15 @@ import { createPortal } from "react-dom";
 import type { RunNode, TreeResponse } from "../../api/rest";
 import { setColor, setStarred } from "../../api/rest";
 import {
-  effectiveColor,
   iterRuns,
   parseKey,
   keyOf,
   useUIStore,
 } from "../../state/uiStore";
 import { useLiveStore } from "../../state/liveStore";
+import { markers, selectRunStyles } from "../../state/runMarkers";
 import { ColorCircle } from "./ColorCircle";
+import { useRunHighlight } from "../runHighlight";
 
 interface Props {
   tree: TreeResponse | null;
@@ -49,6 +50,9 @@ function computeGroupState(memberKeys: string[], checked: Set<string>): CheckSta
 export function TreeView({ tree, reveal, onSelectRun }: Props) {
   const selectedKey = useUIStore((s) => s.selectedKey);
   const checkedKeys = useUIStore((s) => s.checkedKeys);
+  const styles = useUIStore(selectRunStyles);
+  const overrides = useUIStore((s) => s.markerOverrides);
+  const setRunMarker = useUIStore((s) => s.setRunMarker);
   const select = useUIStore((s) => s.select);
   const setChecked = useUIStore((s) => s.setChecked);
   const toggleChecked = useUIStore((s) => s.toggleChecked);
@@ -57,6 +61,7 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
   const [query, setQuery] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [runTooltip, setRunTooltip] = useState<RunTooltip | null>(null);
+  const highlight = useRunHighlight();
 
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -171,23 +176,18 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
                             liveRun.run_name === runName &&
                             liveStatus !== "done" &&
                             liveStatus !== "error";
-                          const color = effectiveColor(node);
                           return (
-                            <li key={runName} className={`tree-node tree-run${isSelected ? " selected" : ""}${isLive ? " live" : ""}`}>
+                            <li key={runName} {...highlight(key)}
+                              className={`tree-node tree-run${isSelected ? " selected" : ""}${isLive ? " live" : ""}`}>
                               <div
                                 className="tree-row tree-row-leaf"
                                 style={{ paddingLeft: `${2 * 20}px` }}
                                 onClick={() => { select(key); onSelectRun?.(key); }}
-                                onMouseEnter={(event) => setRunTooltip({
-                                  createdAt: node.created_at,
-                                  x: event.clientX,
-                                  y: event.clientY,
-                                })}
-                                onMouseMove={(event) => setRunTooltip({
-                                  createdAt: node.created_at,
-                                  x: event.clientX,
-                                  y: event.clientY,
-                                })}
+                                onMouseMove={(event) => {
+                                  const target = event.target as Element;
+                                  setRunTooltip(target.closest(".color-circle-wrap, .color-picker-popover")
+                                    ? null : { createdAt: node.created_at, x: event.clientX, y: event.clientY });
+                                }}
                                 onMouseLeave={() => setRunTooltip(null)}
                               >
                                 <input
@@ -214,7 +214,10 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
                                   {node.starred ? "★" : "☆"}
                                 </button>
                                 <ColorCircle
-                                  color={color}
+                                  {...styles.get(key)!}
+                                  runName={runName}
+                                  automatic={!markers.includes(overrides[key])}
+                                  onMarkerChange={(marker) => setRunMarker(key, marker)}
                                   onChange={(c) => {
                                     void attempt(() => setColor(dataset, model, runName, c));
                                   }}

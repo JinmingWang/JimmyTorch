@@ -7,7 +7,7 @@
 .curve-legend-scroll {
   max-height: 140px;
   overflow-y: auto;
-  overflow-x: hidden;
+  overflow-x: auto;
 }
 .curve-legend table {
   width: 100%;
@@ -42,7 +42,7 @@
 .curve-legend tbody tr:last-child td { border-bottom: none; }
 .curve-legend thead th + th,
 .curve-legend tbody td + td { border-left: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
-.curve-legend .col-swatch { width: 14px; padding-right: 0; padding-left: 0.35rem; }
+.curve-legend .col-swatch { width: 20px; padding: 0 3px; text-align: center; }
 .curve-legend .col-value {
   text-align: right;
   color: var(--text-strong);
@@ -51,13 +51,7 @@
   width: 1%;
   padding: 0.15rem 0.2rem;
 }
-.curve-legend-swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  vertical-align: middle;
-}
+.curve-legend tr.is-highlighted td { background: var(--bg-3); }
 
 /* Context menu on right-click over a curve. */
 .curve-context-menu {

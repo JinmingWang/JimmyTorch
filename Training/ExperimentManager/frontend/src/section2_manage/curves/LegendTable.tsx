@@ -1,5 +1,7 @@
 import type { ScalarPoint } from "../../api/rest";
 import type { RunSeries } from "./useCurveData";
+import { RunMarker } from "../RunMarker";
+import { useHighlightedRun, useRunHighlight } from "../runHighlight";
 import { formatStep, formatY, formatRatio } from "./curveFormat";
 
 export function LegendTable({
@@ -13,6 +15,8 @@ export function LegendTable({
   rangeStart: number | null;
   rangeEnd: number | null;
 }) {
+  const highlight = useRunHighlight();
+  const highlighted = useHighlightedRun(s => s.key);
   return (
     <div className="curve-legend">
       <div className="curve-legend-scroll">
@@ -39,9 +43,10 @@ export function LegendTable({
               const diff = sv != null && ev != null ? ev - sv : null;
               const ratio = sv != null && ev != null && sv !== 0 ? diff! / sv : null;
               return (
-                <tr key={s.runKey}>
-                  <td className="col-swatch">
-                    <span className="curve-legend-swatch" style={{ background: s.color }} />
+                <tr key={s.runKey} {...highlight(s.runKey)}
+                  className={highlighted === s.runKey ? "is-highlighted" : undefined}>
+                  <td className="col-swatch" aria-label={s.marker} title={s.marker}>
+                    <RunMarker color={s.color} marker={s.marker} size={13} />
                   </td>
                   <td title={dataset}>{dataset}</td>
                   <td title={model}>{model}</td>
