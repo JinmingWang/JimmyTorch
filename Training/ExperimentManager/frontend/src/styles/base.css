@@ -42,16 +42,6 @@
   box-sizing: border-box;
 }
 
-/* Keep wheel and trackpad scrolling inside nested panes at both edges. */
-:where(
-  .section.queue-panel, .queue-dialog pre, .manage-tree, .curve-legend-scroll,
-  .summary-code, .color-picker-popover, .fullscreen-inner, .sync-content,
-  .comparison-page .manage-summary, .parameter-scroll, .bar-scroll,
-  .arch-diagram-scroll, dialog, textarea
-) {
-  overscroll-behavior: contain;
-}
-
 html,
 body,
 #root {
