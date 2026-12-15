@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLiveStore } from "../state/liveStore";
 import { changeQueue, findEntry, jobTitle, refreshQueue, useQueue, type Job, type Entry } from "./state";
-import { JobEditor, type Editor } from "./JobEditor";
+import { Dialog, JobEditor, type Editor } from "./JobEditor";
 import "./queue.css";
 
 function summary(job: Job, entry?: Entry) {
@@ -28,6 +28,7 @@ export function QueuePanel() {
   const { data, busy, error } = useQueue();
   const ws = useLiveStore(s => s.wsState);
   const [problem, setProblem] = useState("");
+  const [library, setLibrary] = useState(false);
   const [editor, setEditor] = useState<Editor>();
   const [drag, setDrag] = useState<{ id: string; revision: number; over?: number }>();
   if (!data) return error ? <div className="section queue-panel" role="alert">
@@ -104,6 +105,9 @@ export function QueuePanel() {
         <button onClick={() => void change(resume ? "resume" : "pause")}
           title={resume ? "Continue launching jobs" : "Finish current training and hold pending jobs"}
           disabled={busy || stopping || (!!active && !data.worker)}>{resume ? "Resume" : "Pause"}</button>
+        <button onClick={async () => {
+          await refreshQueue(); setProblem(""); setLibrary(true);
+        }}>Templates{data.templates?.length ? " · " + data.templates.length : ""}</button>
         <button className="q-primary" onClick={async () => {
           await refreshQueue();
           setEditor({ action: "add" });
@@ -116,6 +120,41 @@ export function QueuePanel() {
     {ws === "closed" && <p className="queue-warning">Offline · Changes will refresh on reconnection.</p>}
     {data.waiting && <p className="queue-warning">{data.waiting}</p>}
     {pending.length ? pending.map(row) : <p className="queue-idle">No training jobs waiting.</p>}
+    {library && !editor && <Dialog title="Training templates" close={() => setLibrary(false)}>
+      {data.template_error && <p role="alert">{data.template_error}</p>}
+      {problem && <p role="alert">{problem}</p>}
+      <div className="template-list">
+        {!data.templates?.length && !data.template_error &&
+          <p className="queue-idle">Save a training setup here to reuse it later.</p>}
+        {data.templates?.map(template => {
+          const { name, entry, kwargs } = template;
+          const model = (kwargs?.model_cfg as { cls?: string })?.cls?.split(".").pop();
+          return <div key={name} className="template-row">
+            <div className="queue-name"><strong title={name}>{name}</strong>
+              <small title={template.error}>{template.error || model || findEntry(data, entry)?.module}</small>
+            </div>
+            <div className="queue-actions">
+              <button disabled={!!template.error} onClick={() => {
+                setLibrary(false); setEditor({ action: "add", template });
+              }}>Use</button>
+              <button disabled={!!template.error} onClick={() => setEditor({ action: "template", template })}>Edit</button>
+              <button className="q-danger" disabled={busy} aria-label={"Delete template " + name}
+                title="Delete template" onClick={async () => {
+                  if (!confirm("Delete template “" + name + "”? Queued jobs will keep their settings.")) return;
+                  setProblem("");
+                  try { await changeQueue({ action: "delete_template", original: name, version: data.template_version },
+                    data.revision); } catch (e) { setProblem(String(e)); }
+                }}>×</button>
+            </div>
+          </div>;
+        })}
+      </div>
+      <div className="queue-footer"><small>Templates never start a training job.</small>
+        <button className="q-primary" disabled={!data.template_version} onClick={() => setEditor({ action: "template" })}>
+          + New template
+        </button>
+      </div>
+    </Dialog>}
     {editor && <JobEditor editor={editor} close={() => setEditor(undefined)} />}
   </section>;
 }

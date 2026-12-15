@@ -49,7 +49,7 @@ class JimmyTrainer:
         :param log_dir: A string specifying the directory where the training logs will be saved.
         :param save_dir: A string specifying the directory where the model checkpoints will be saved.
         :param moving_avg: An integer specifying the window size for calculating the moving average of the loss. Default is 100.
-        :param eval_interval: An integer specifying the interval (in epochs) at which to evaluate the model on the validation set.
+        :param eval_interval: An integer specifying the interval (in epochs) for validation. The final epoch is always evaluated.
         :param early_stop_lr: A float specifying the learning rate threshold for early stopping. Default is 0.0 (no early stopping).
 
         :param progress_show_recent_steps: show recent steps in GUI
@@ -156,7 +156,8 @@ class JimmyTrainer:
                 self.lr_scheduler.update(loss_dict["Train/Main"])
                 pm.mark_learning_rate_applied(self.model.lr)
 
-                if epoch % self.eval_interval == 0:
+                should_stop = self.early_stop_lr > 0 and self.model.lr < self.early_stop_lr
+                if epoch % self.eval_interval == 0 or epoch + 1 == self.n_epochs or should_stop:
                     if self.exp_logger is not None:
                         self.exp_logger.set_status(STATUS_EVALUATING)
                     pm.set_status(STATUS_EVALUATING)
@@ -180,7 +181,7 @@ class JimmyTrainer:
                     self.model.saveTo(os.path.join(self.save_dir, f"last.pth"))
 
                 # Early stopping based on learning rate threshold
-                if self.early_stop_lr > 0 and self.model.lr < self.early_stop_lr:
+                if should_stop:
                     rprint(f"[red]Learning rate {self.model.lr} is lower than early stop threshold {self.early_stop_lr}. Stopping training.[/red]")
                     break
 

@@ -56,6 +56,15 @@ trainer = experiment.start()</code></pre>
 
       <section class="section" aria-labelledby="queue"><h2 id="queue">Queue training calls</h2>
         <h3 id="experiment-editor">Configure an experiment directly</h3>
+        <h3>Reusable training templates</h3>
+        <p>Use <strong>Training Queue → Templates → New template</strong> to create an Experiment template called <code>baseline</code>. Save the model, optimizer and dataset settings. Run names and comments can be filled in at submission time. Saving a template never queues a run.</p>
+        <pre><code>from Training import TrainingQueue
+queue = TrainingQueue()
+job = queue.add_experiment("baseline", dir_name="lower_lr",
+    comments="Measure the effect of halving the learning rate.",
+    optimizer_cfg={"lr": 0.0002})</code></pre>
+        <p>Templates are local to the project root. <code>TrainingTemplates.json</code> maps names to configuration overrides. Keep it with the project’s source snapshot. A class uses its full catalog name under <code>cls</code>. Specify arguments in <code>args</code> or directly in the group. Without a template, supply a model if the project has no default. Templates for a discovered <code>train()</code> use the function editor. Python can continue to call <code>queue.add(train, **kwargs)</code>.</p>
+        <p>Queued jobs retain the resolved settings when a template is changed or removed. Update a waiting job using <code>queue.update(job, constants={"n_epochs": 20})</code>. Other constants and parameters stay in place. Switching class resets that group to the new class defaults before applying changes.</p>
         <p>Launch Experiment Manager from your project root. Open <strong>Training Queue → Add training → Experiment</strong>. Enter a new directory name and a comment, choose classes and adjust their arguments. The queue saves the settings and calls the project's <code>start()</code> in a fresh process when the job reaches the front.</p>
         <p>The editor looks for <code>TrainEvalTest/Experiment.py</code> or <code>Experiment.py</code> containing <code>Experiment</code>, then for <code>JimmyExperiment.py</code> containing <code>JimmyExperiment</code>. The constructor accepts <code>comments</code> and <code>dir_name</code>. Define the configuration in <code>__init__</code> using explicit <code>DynamicConfig</code> assignments and a <code>self.constants</code> dictionary.</p>
         <pre><code># Inside Experiment.__init__
@@ -143,7 +152,7 @@ queue.resume()</code></pre>
         <div class="table-wrap"><table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
           <tr><td><code>n_epochs</code></td><td><code>100</code></td><td>Maximum number of epochs.</td></tr>
           <tr><td><code>moving_avg</code></td><td><code>100</code></td><td>Window for reported training losses.</td></tr>
-          <tr><td><code>eval_interval</code></td><td><code>1</code></td><td>Evaluate and save checkpoints when the zero-based epoch index is divisible by this value.</td></tr>
+          <tr><td><code>eval_interval</code></td><td><code>1</code></td><td>Evaluate at this interval (zero-based epochs) and on the final epoch, including normal early stopping.</td></tr>
           <tr><td><code>save_dir</code></td><td><code>None</code></td><td>Base checkpoint directory; the run name is appended when supplied.</td></tr>
           <tr><td><code>log_dir</code></td><td><code>None</code></td><td>Base log directory; defaults to the resolved save directory.</td></tr>
           <tr><td><code>experiment_manager_server_port</code></td><td><code>9000</code></td><td>Port to which the training-side client reports.</td></tr>
@@ -161,7 +170,7 @@ queue.resume()</code></pre>
           <li>On evaluation epochs, <code>best.pth</code> is updated when <code>Eval/Main</code> improves and <code>last.pth</code> is overwritten.</li>
           <li>Training stops early when <code>early_stop_lr &gt; 0</code> and the current learning rate falls below it.</li>
         </ul>
-        <div class="callout warning"><strong>“Last” means the last evaluation checkpoint.</strong>If <code>eval_interval</code> is greater than one, <code>last.pth</code> is not written after every epoch.</div>
+        <div class="callout warning"><strong>Final checkpoints.</strong>The example trainers always evaluate the final epoch once, even when it falls between periodic evaluations. A normal finish writes the final weights to <code>last.pth</code>. Errors and interrupts can leave an earlier checkpoint.</div>
       </section>
 
       <section class="section" aria-labelledby="resume"><h2 id="resume">Resume and test</h2>

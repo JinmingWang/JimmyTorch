@@ -21,7 +21,28 @@ def _values(fields, values):
 def bind_experiment(spec, changes, previous=None):
     if not isinstance(changes, dict) or changes.keys() - {*GROUPS, "dir_name", "comments", "constants"}:
         raise ValueError("Unknown experiment parameter")
-    data = {**(previous or {}), **changes}
+    data = dict(previous or {})
+    for name, patch in changes.items():
+        if name == "constants":
+            if not isinstance(patch, dict):
+                raise ValueError("Expected experiment constants")
+            data[name] = {**data.get(name, {}), **patch}
+        elif name in GROUPS:
+            if not isinstance(patch, dict):
+                raise ValueError(f"Expected a configuration for {name}")
+            current = data.get(name, {})
+            cls = patch.get("cls", current.get("cls", spec["experiment"]["groups"][name]["selected"]))
+            if "args" in patch:
+                if not isinstance(patch["args"], dict) or patch.keys() - {"cls", "args"}:
+                    raise ValueError(f"Invalid arguments for {name}")
+                args = patch["args"]
+            else:
+                args = {k: v for k, v in patch.items() if k != "cls"}
+            # Changing class must never carry arguments from the previous class.
+            prior = current.get("args", {}) if current.get("cls") == cls else {}
+            data[name] = {"cls": cls, "args": {**prior, **args}}
+        else:
+            data[name] = patch
     layout = spec["experiment"]
     result = _values(spec["fields"], {k: data[k] for k in ("dir_name", "comments") if k in data})
     constants = _values(layout["constants"], data.get("constants", {}))
@@ -32,7 +53,7 @@ def bind_experiment(spec, changes, previous=None):
         raise ValueError("Invalid Experiment Manager port")
     result["constants"] = constants
     for name, group in layout["groups"].items():
-        selected = data.get(name)
+        selected = data.get(name, {"cls": group["selected"], "args": {}})
         if not isinstance(selected, dict) or selected.keys() != {"cls", "args"}:
             raise ValueError(f"Select a class for {name}")
         cls = selected["cls"]

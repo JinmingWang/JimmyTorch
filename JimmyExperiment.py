@@ -21,7 +21,6 @@ class JimmyExperiment:
     """
 
     def __init__(self, comments: str, dir_name: str = None):
-        self.profile_after_training = True
         self.comments = comments
         self.run_mode = "new"
         self.dir_name = dir_name if dir_name is not None else datetime.now().strftime("%y%m%d_%H%M%S")
@@ -165,8 +164,7 @@ class JimmyExperiment:
 
             trainer = self.trainer_type(**trainer_kwargs)
             trainer.start()
-            if self.profile_after_training:
-                record_model_profile(self.model_cfg, model, eval_set, self.constants["log_dir"], self.constants["save_dir"])
+            record_model_profile(self.model_cfg, model, eval_set, self.constants["log_dir"], self.constants["save_dir"])
 
             return trainer
 

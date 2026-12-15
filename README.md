@@ -53,6 +53,8 @@ Use **Compare models** to plot one point per run against measurements, custom me
 
 Open **Training Queue → Add training → Experiment** to queue a run without writing a launcher. Choose the optimizer, model and training, validation and test datasets in six columns alongside the run details and constants. The editor starts with constructor defaults, applies the project's configuration, then saves your edits. The worker calls `Experiment.start()`. [Experiment setup](docs/training.html#experiment-editor)
 
+Use **Training Queue → Templates → New template** or **Save as template** in a training editor. Templates live in the project’s `TrainingTemplates.json`. Saving one leaves the queue unchanged. **Use** opens a draft for review. Python can submit an Experiment template with `queue.add_experiment("baseline", dir_name="run_2", comments="Compare a lower learning rate", optimizer_cfg={"lr": 0.0002})`. The example trainers always validate at the end. Successful experiments also record a forward profile.
+
 Submit ordinary Python training calls from the project root. One background worker runs them in order, each in a fresh interpreter. The submitting script can exit and the dashboard can be offline.
 
 ```python

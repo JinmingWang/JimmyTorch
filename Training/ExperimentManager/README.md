@@ -2,6 +2,8 @@
 
 ## Training queue
 
+**Templates** manages project-local `TrainingTemplates.json`. Save a named Experiment configuration or discovered training function without launching. Keep this file with the source snapshot. **Use** opens a draft. Python’s `queue.add_experiment("baseline", dir_name="trial", comments="Check the new seed", constants={"random_seed": 3408})` actually submits an Experiment job. Use only declared settings. A pending `queue.update` merges individual fields of the same class. Changing class resets its arguments. Renaming or deleting a template leaves existing jobs intact.
+
 On localhost, select **Training Queue** on the right edge of **Current Training**.
 The badge counts waiting jobs. Open the queue to manage pending calls, then
 select **Current Training** on the left to return to live metrics and controls

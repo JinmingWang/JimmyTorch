@@ -138,3 +138,12 @@
   font: inherit;
   cursor: pointer;
 }
+
+.template-list { max-height: 62dvh; overflow-y: auto; }
+.template-row { display: flex; align-items: center; gap: 1rem; padding: .65rem .25rem; }
+.template-row + .template-row { border-top: 1px solid var(--border); }
+.template-row .queue-name { flex: 1; }
+.template-name { display: flex; align-items: center; gap: .5rem; color: var(--text-dim); white-space: nowrap; }
+.queue-dialog .template-name input { width: min(16rem, 22vw); }
+.queue-dialog .template-picker { width: min(16rem, 22vw); }
+.queue-dialog:has(.template-name, .template-picker):not(:has(.experiment-form)) { width: min(54rem, 96vw); }

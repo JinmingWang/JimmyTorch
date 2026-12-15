@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { display, parse } from "./fields";
-import type { Entry, Field, Job } from "./state";
+import type { Entry, Field } from "./state";
 import "./experiment.css";
 
 const titles: Record<string, string> = {
@@ -48,12 +48,13 @@ function read(fields: Field[], prefix: string, data: FormData) {
   return args;
 }
 
-export function ExperimentForm({ entry, job, submit, onError, children }: {
-  entry: Entry; job?: Job; submit: (args: Record<string, unknown>) => Promise<void>;
+export function ExperimentForm({ entry, initial, template, submit, onError, children }: {
+  entry: Entry; initial?: Record<string, unknown>; template?: boolean; submit: (args: Record<string, unknown>) => Promise<void>;
   onError: (reason: string) => void; children: ReactNode;
 }) {
+  const runFields = template ? entry.fields.map(f => ({ ...f, required: false })) : entry.fields;
   const { groups, constants } = entry.experiment!;
-  const saved = (key: string) => job?.kwargs[key] as Config | undefined;
+  const saved = (key: string) => initial?.[key] as Config | undefined;
   const [selected, setSelected] = useState(() => Object.fromEntries(
     Object.entries(groups).map(([key, group]) => [key, saved(key)?.cls ?? group.selected])));
   const names = Object.keys(titles);
@@ -65,7 +66,7 @@ export function ExperimentForm({ entry, job, submit, onError, children }: {
     event.preventDefault();
     try {
       const data = new FormData(event.currentTarget);
-      const args = read(entry.fields, "", data);
+      const args = read(runFields, "", data);
       args.constants = read(constants, "constants.", data);
       for (const key of names) {
         const cls = selected[key];
@@ -79,10 +80,10 @@ export function ExperimentForm({ entry, job, submit, onError, children }: {
       <section aria-label="Experiment">
         <h4 title={entry.module + "." + entry.function}>{entry.function}</h4>
         <div className="exp-parameters" tabIndex={0} aria-label="Experiment parameters">
-          {fields(entry.fields, "", job?.kwargs)}
+          {fields(runFields, "", initial)}
           <h5>Constants</h5>
           <div className="exp-constants">
-            {fields(constants, "constants.", job?.kwargs.constants as Record<string, unknown>)}
+            {fields(constants, "constants.", initial?.constants as Record<string, unknown>)}
           </div>
         </div>
       </section>

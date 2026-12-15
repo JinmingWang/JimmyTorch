@@ -22,7 +22,6 @@ class DistributedJimmyExperiment:
     """
 
     def __init__(self, comments: str, dir_name: str = None):
-        self.profile_after_training = True
         self.run_mode = "new"
         self.comments = comments
         self.dir_name = dir_name if dir_name is not None else datetime.now().strftime("%y%m%d_%H%M%S")
@@ -159,7 +158,7 @@ class DistributedJimmyExperiment:
             trainer_kwargs["progress_port"] = trainer_kwargs.pop("experiment_manager_server_port")
             trainer = context.runAll(lambda: self.trainer_type(**trainer_kwargs))
             trainer.start()
-            if context.is_primary and self.profile_after_training:
+            if context.is_primary:
                 record_model_profile(self.model_cfg, model, eval_set, log_dir, save_dir)
             return trainer
         except BaseException as error:

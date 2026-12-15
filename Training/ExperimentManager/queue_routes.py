@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from aiohttp import web
 
 from .constants import DEFAULT_SERVER_PORT
-from ..TrainingQueue import TrainingQueue, Conflict, calls, catalog
+from ..TrainingQueue import TrainingQueue, Conflict, calls, catalog, templates
 from ..TrainingQueue.discovery import discover
 from ..TrainingQueue.storage import reconcile, transaction
 
@@ -48,8 +48,9 @@ def _discover(project):
     return found
 
 
-def _snapshot(queue, found):
+def _snapshot(queue, found, project):
     data = queue._snapshot()
+    data.update(templates.snapshot(project, found))
     # Keep the original parameter forms for editing and duplicating saved calls.
     # For a new job prefer the current file over an older registration in that directory.
     available = {}
@@ -88,7 +89,8 @@ def _job(queue, job_id):
 
 
 def _apply(queue, payload, project):
-    permitted = {"add": {"entry", "kwargs"}, "update": {"job", "kwargs"}, "move": {"job", "index"},
+    permitted = {"save_template": {"name", "original", "version", "entry", "kwargs"},
+                 "delete_template": {"original", "version"}, "add": {"entry", "kwargs"}, "update": {"job", "kwargs"}, "move": {"job", "index"},
                  "duplicate": {"job", "kwargs"}, "remove": {"job"}, "stop": {"job"}, "pause": set(), "resume": set()}
     if not isinstance(payload, dict) or type(payload.get("revision")) is not int:
         raise ValueError("Expected a queue revision")
@@ -99,13 +101,20 @@ def _apply(queue, payload, project):
     if any(not isinstance(payload[key], str) for key in ("job", "entry") if key in payload):
         raise ValueError("Invalid queue ID")
     found = _discover(project)
+    if action in ("save_template", "delete_template"):
+        if (payload["original"] is not None and not isinstance(payload["original"], str)) or (
+                action == "save_template" and not isinstance(payload["name"], str)):
+            raise ValueError("Invalid template name")
+        with transaction(queue.folder, revision, changed=True):
+            templates.change(project, found, **payload)
+        return _snapshot(queue, found, project)
     if action == "add" and payload["entry"].startswith((calls.FILE_ENTRY, calls.EXPERIMENT_ENTRY)):
         spec = found.get(payload["entry"])
         if not spec:
             raise Conflict("Training definition changed or disappeared. Reopen Add training.")
         payload["spec"] = spec
     queue._change(action, expected=revision, **payload)
-    return _snapshot(queue, found)
+    return _snapshot(queue, found, project)
 
 
 def _log(folder, job):
@@ -131,7 +140,7 @@ def add_queue_routes(app):
 
     async def read(request):
         _local(request)
-        return await asyncio.to_thread(lambda: _snapshot(queue(), _discover(project)))
+        return await asyncio.to_thread(lambda: _snapshot(queue(), _discover(project), project))
 
     async def change(request):
         _local(request)
@@ -140,7 +149,7 @@ def add_queue_routes(app):
         try:
             payload = await request.json()
             return await asyncio.to_thread(lambda: _apply(queue(), payload, project))
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, OSError) as exc:
             raise web.HTTPBadRequest(text=str(exc)) from exc
         except Conflict as exc:
             raise web.HTTPConflict(text=str(exc)) from exc
@@ -160,7 +169,9 @@ def add_queue_routes(app):
         with transaction(queue().folder) as db:
             alive = reconcile(db, folder)
             revision = db.execute("SELECT revision FROM state").fetchone()[0]
-            return revision + bool(db.total_changes), alive
+            path = project / templates.FILENAME
+            stamp = path.lstat().st_mtime_ns if path.exists() else None
+            return revision + bool(db.total_changes), alive, stamp
 
     async def watch():
         last = None

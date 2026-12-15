@@ -33,7 +33,7 @@ The trainer also accepts `early_stop_lr`, `progress_show_recent_steps`, `progres
 - Training uses `MultiThreadLoader(train_set, 3)` and smooths each declared training loss independently.
 - The scheduler's `update` receives smoothed `Train/Main` after each epoch. A PyTorch scheduler without `update` is adapted from its `step` signature.
 - Evaluation averages each declared loss over validation batches.
-- On evaluation epochs, lower `Eval/Main` updates `best.pth`; `last.pth` is also written. It is therefore the latest **evaluation** checkpoint, not necessarily the latest epoch.
+- Lower `Eval/Main` updates `best.pth`. The example trainers evaluate the final epoch once, including normal early stopping, and save `last.pth`. Experiment runs a forward profile after successful training. Use `getProfileInputs` for custom batches.
 - A positive `early_stop_lr` stops training when current learning rate drops below the threshold.
 - Logger status must close as done or error, and the live client must close in `finally`.
 
@@ -48,6 +48,8 @@ Set `experiment.trainer_type` to a compatible class for another paradigm. Preser
 Use a tiny synthetic dataset and model to test component construction, one optimizer step, evaluation aggregation, scheduler update, checkpoint selection, resume, error closure, and operation with no monitor service. Avoid running the downloadable MNIST example unless network access and runtime cost are in scope.
 
 ## Training queue
+
+**Templates** manages project-local `TrainingTemplates.json`. Save a named Experiment configuration or discovered training function without launching. Keep this file with the source snapshot. **Use** opens a draft. Python’s `queue.add_experiment("baseline", dir_name="trial", comments="Check the new seed", constants={"random_seed": 3408})` actually submits an Experiment job. Use only declared settings. A pending `queue.update` merges individual fields of the same class. Changing class resets its arguments. Renaming or deleting a template leaves existing jobs intact.
 
 Import `TrainingQueue` from `Training` or `JimmyTorch.Training` in an embedded checkout. Open `TrainingQueue(runs_root)` using the same resolved directory as Experiment Manager. Inspect `queue.jobs()` and `queue.history()` before submitting. Check for a separate batch launcher that may already have work scheduled.
 

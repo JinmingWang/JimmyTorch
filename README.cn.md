@@ -53,6 +53,8 @@ JimmyTorch 通过少量明确的接口组织完整科研流程，而不是用庞
 
 打开 **Training Queue → Add training → Experiment**，即可直接配置实验并加入队列。六列分别对应实验信息与常量、优化器、模型、训练集、验证集和测试集。表单先读取类的构造参数默认值，再应用项目中的配置，最后保存你的修改。任务启动时由独立进程调用 `Experiment.start()`。详见[实验配置约定](docs/training.html#experiment-editor)。
 
+通过 **Training Queue → Templates → New template** 新建模板，或在训练编辑器中使用 **Save as template**。模板保存在项目的 `TrainingTemplates.json`，保存不会启动训练。点 **Use** 可检查并修改配置后再入队。Python 可用 `queue.add_experiment("baseline", dir_name="run_2", comments="对比降低学习率后的结果", optimizer_cfg={"lr": 0.0002})` 提交实验模板。示例 Trainer 会在结束时验证，成功完成的实验还会执行一次前向性能分析。
+
 在项目根目录直接提交已有的训练函数。后台进程按顺序运行任务，每次都启动独立的 Python 解释器。提交脚本可以立即退出，关闭实验管理器也不会中断队列。
 
 ```python

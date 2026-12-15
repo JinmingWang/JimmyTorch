@@ -35,7 +35,16 @@ export interface Job {
   finished_at: number | null;
   log_path: string;
 }
+export interface Template {
+  name: string;
+  entry: string;
+  kwargs: Record<string, unknown>;
+  error?: string;
+}
 interface Snapshot {
+  templates?: Template[];
+  template_version?: string;
+  template_error?: string;
   jobs: Job[];
   failure: { id: string; error: string } | null;
   entries: Entry[];

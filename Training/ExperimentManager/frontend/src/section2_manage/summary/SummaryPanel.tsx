@@ -12,6 +12,22 @@ import {
 import type { RunSummary } from "../../api/rest";
 import { findRun, parseKey, useUIStore } from "../../state/uiStore";
 
+function ProfileResult({ raw }: { raw?: string }) {
+  if (!raw) return null;
+  try {
+    const profile = JSON.parse(raw);
+    if (typeof profile?.error === "string") {
+      return <div className="queue-warning">Profile failed · {profile.error}</div>;
+    }
+    if (typeof profile?.forward_flops === "number") {
+      return <div className="summary-run-sub">Forward FLOPs · {profile.forward_flops.toLocaleString()}
+        {typeof profile.forward_macs === "number" && <> · MACs · {profile.forward_macs.toLocaleString()}</>}
+      </div>;
+    }
+  } catch { /* Legacy run without a structured profile. */ }
+  return null;
+}
+
 export function SummaryPanel() {
   const selectedKey = useUIStore((s) => s.selectedKey);
   if (!selectedKey) return <div className="summary-empty">Select a run in the tree to see details.</div>;
@@ -67,6 +83,7 @@ function Details({selectedKey}: {selectedKey: string}) {
           <span> / </span>
           <span>{k.model}</span>
         </div>
+        <ProfileResult raw={summary.meta.model_profile} />
       </div>
 
       <div className="summary-actions">

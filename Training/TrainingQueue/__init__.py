@@ -29,6 +29,20 @@ class TrainingQueue:
         """Append a call and return immediately with its stable ID."""
         return self._change("add", spec=calls.describe(train, kwargs), kwargs=kwargs)
 
+    def add_experiment(self, template=None, **kwargs):
+        """Queue an Experiment from the current project, optionally overriding a named template."""
+        from . import catalog, templates
+        from .experiment import bind_experiment
+        from ..ExperimentManager.constants import DEFAULT_SERVER_PORT
+
+        project = Path.cwd()
+        spec = catalog.describe(project, DEFAULT_SERVER_PORT)
+        if not spec:
+            raise ValueError("No supported Experiment found in the current project")
+        base = templates.experiment(project, template, spec) if template is not None else {}
+        args = bind_experiment(spec, kwargs, base)
+        return self._change("add", spec=spec, kwargs=args)
+
     def move(self, job, index):
         """Move a pending job to a zero-based position among pending jobs."""
         self._change("move", job=job, index=index)

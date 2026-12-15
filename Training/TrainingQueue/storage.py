@@ -40,7 +40,7 @@ def initialize(folder):
 
 
 @contextmanager
-def transaction(folder, expected=None):
+def transaction(folder, expected=None, *, changed=False):
     with closing(sqlite3.connect(folder / "queue.sqlite", timeout=10)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
@@ -48,7 +48,7 @@ def transaction(folder, expected=None):
         if expected is not None and db.execute("SELECT revision FROM state").fetchone()[0] != expected:
             raise Conflict("Queue changed. Review the latest order and try again.")
         yield db
-        if db.total_changes:
+        if changed or db.total_changes:
             db.execute("UPDATE state SET revision=revision+1")
 
 

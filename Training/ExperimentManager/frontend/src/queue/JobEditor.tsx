@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { changeQueue, findEntry, jobTitle, useQueue, type Entry, type Field, type Job } from "./state";
+import { changeQueue, findEntry, jobTitle, useQueue, type Entry, type Field, type Job, type Template } from "./state";
 import { request } from "../api/request";
 import { display, parse } from "./fields";
 import { ExperimentForm } from "./ExperimentForm";
@@ -44,21 +44,37 @@ export function LogViewer({ job, close }: { job: Job; close(): void }) {
   </Dialog>;
 }
 
-export type Editor = { action: "add" | "duplicate" | "update"; job?: Job };
+export type Editor = { action: "add" | "duplicate" | "update" | "template"; job?: Job; template?: Template };
 
 export function JobEditor({ editor, close }: { editor: Editor; close(): void }) {
   const { data, busy } = useQueue();
-  const { job, action } = editor;
-  const [entryId, setEntry] = useState(job?.entry || data?.entries[0]?.id);
+  const { job, action, template } = editor;
+  const editing = action === "template";
+  const [saving, setSaving] = useState(editing);
+  const [name, setName] = useState(editing ? template?.name ?? "" : "");
+  const [version] = useState(data?.template_version);
+  const [source, setSource] = useState(template);
+  const initial = job?.kwargs ?? source?.kwargs;
+  const [entryId, setEntry] = useState(job?.entry || (template?.entry !== data?.experiment?.id && template?.entry) || data?.entries[0]?.id);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const entry = job ? findEntry(data, job.entry) : data?.entries.find(e => e.id === entryId);
-  const [useFunction, setUseFunction] = useState(false);
+  const [useFunction, setUseFunction] = useState(!!template && template.entry !== data?.experiment?.id);
   const [original] = useState(data?.experiment);
   const experiment = job ? (entry?.experiment ? entry : undefined) : useFunction ? undefined : original;
-  const changed = !job && !!experiment && experiment.id !== data?.experiment?.id;
+  const changed = (!job && !!experiment && experiment.id !== data?.experiment?.id) ||
+    ((saving || !!source) && version !== data?.template_version);
+  const canSave = !!version && (experiment ? experiment.id === data?.experiment?.id : entry?.id.startsWith("file-"));
+  function loadTemplate(value: string) {
+    const selected = data?.templates?.find(t => t.name === value);
+    setSource(selected);
+    const fn = !!selected && selected.entry !== original?.id;
+    setUseFunction(fn);
+    if (fn) setEntry(selected.entry);
+    setDraft({}); setError("");
+  }
   const projects = new Set(data?.entries.map(e => e.cwd));
-  const title = { add: "Add training", duplicate: "Duplicate training", update: "Edit training" }[action];
+  const title = { template: template ? "Edit template" : "New template", add: "Add training", duplicate: "Duplicate training", update: "Edit training" }[action];
   const latest = data?.jobs.find(j => j.id === job?.id);
   const stale = (action === "update" && latest?.status !== "pending") ||
     (latest && job && JSON.stringify(latest.kwargs) !== JSON.stringify(job.kwargs));
@@ -67,24 +83,25 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
     setError("");
     try {
       const kwargs = config ?? Object.fromEntries(entry.fields
-        .filter(f => (!job && f.required) || Object.hasOwn(draft, f.name))
-        .map(f => [f.name, parse(f, draft[f.name] ?? "")]));
-      const source = job ? { job: job.id } : { entry: entry.id };
-      await changeQueue({ action, ...source, kwargs }, data!.revision);
+        .filter(f => (!job && f.required) || Object.hasOwn(draft, f.name) || (initial && Object.hasOwn(initial, f.name)))
+        .map(f => [f.name, parse(f, draft[f.name] ?? display(initial && Object.hasOwn(initial, f.name) ? initial[f.name] : f.default))]));
+      const target = job ? { job: job.id } : { entry: entry.id };
+      await changeQueue(saving ? { action: "save_template", name, version, entry: entry.id,
+        original: editing ? template?.name ?? null : null, kwargs } : { action, ...target, kwargs }, data!.revision);
       close();
     } catch (e) { setError(String(e)); }
   }
 
   const primary = (f: Field) => f.required || ["run_name", "dir_name", "comments"].includes(f.name) ||
-    (job && JSON.stringify(job.kwargs[f.name]) !== JSON.stringify(f.default));
+    (initial && Object.hasOwn(initial, f.name) && JSON.stringify(initial[f.name]) !== JSON.stringify(f.default));
   const rank = (f: Field) => f.name === "comments" ? 2 : ["run_name", "dir_name"].includes(f.name) ? 0 : 1;
   const more = entry?.fields.filter(f => !primary(f)) ?? [];
   function input(f: Field) {
-    const initial = job ? job.kwargs[f.name] : f.default;
-    const value = Object.hasOwn(draft, f.name) ? draft[f.name] : display(initial);
+    const base = initial && Object.hasOwn(initial, f.name) ? initial[f.name] : f.default;
+    const value = Object.hasOwn(draft, f.name) ? draft[f.name] : display(base);
     const set = (text: string) => setDraft({ ...draft, [f.name]: text });
     const number = f.kind === "int" || f.kind === "float";
-    const props = { value, required: f.required && !f.nullable, "aria-label": f.name };
+    const props = { value, required: f.required && !f.nullable && !(saving && ["comments", "dir_name", "run_name"].includes(f.name)), "aria-label": f.name };
     return <label className={"queue-field" + (f.name === "comments" ? " wide" : "")} key={f.name}>
       <span>{f.name}{props.required && <b> *</b>}</span>
       {f.kind === "bool" ? <select {...props} onChange={e => set(e.target.value)}>
@@ -97,30 +114,44 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
     </label>;
   }
 
-  const controls = !job && original && !!data?.entries.length &&
+  const controls = <>
+    {!job && original && !!data?.entries.length &&
     <div className="queue-mode" role="group" aria-label="Training entry">
-      <button type="button" aria-pressed={!useFunction} onClick={() => { setUseFunction(false); setError(""); }}>
+      <button type="button" aria-pressed={!useFunction} onClick={() => { if (useFunction) loadTemplate(""); }}>
         Experiment
       </button>
-      <button type="button" aria-pressed={useFunction} onClick={() => { setUseFunction(true); setError(""); }}>
+      <button type="button" aria-pressed={useFunction} onClick={() => { if (!useFunction) { loadTemplate(""); setUseFunction(true); } }}>
         train()
       </button>
-    </div>;
+    </div>}
+    {action === "add" && !saving && !!data?.templates?.length &&
+      <select aria-label="Training template" className="template-picker" value={source?.name ?? ""}
+        onChange={e => loadTemplate(e.target.value)}>
+        <option value="">No template</option>
+        {data.templates.map(t => <option key={t.name} disabled={!!t.error} value={t.name}>{t.name}</option>)}
+      </select>}
+    {saving && <label className="template-name">Template Name
+      <input required maxLength={100} autoFocus placeholder="Name this template" aria-label="Template Name"
+        value={name} onChange={e => setName(e.target.value)} /></label>}
+  </>;
 
   const footer = <>
-    {changed && <p role="alert">Experiment settings changed. Reopen Add training to review the defaults.</p>}
+    {changed && <p role="alert">Settings or templates changed. Reopen the form to refresh.</p>}
     {stale && <p role="alert">This job changed or started. Close this form and review the latest job before editing.</p>}
     {error && <p role="alert">{error}</p>}
-    <div className="queue-footer"><small>{action === "update" ? "Keeps its current position" :
+    <div className="queue-footer"><small>{saving ? "Saves settings only · Run name and comments optional" : action === "update" ? "Keeps its current position" :
       data?.paused ? "Queue is paused" : "Starts automatically when available"}</small>
-      <button type="submit" className="q-primary" disabled={busy || stale || changed}>
-        {action === "update" ? "Save changes" : "Add to queue"}
+      {!editing && canSave && <button type="button" onClick={() => { setSaving(!saving); setError(""); }}>
+        {saving ? "Back to training" : "Save as template"}
+      </button>}
+      <button type="submit" className="q-primary" disabled={busy || stale || changed || (saving && (!name.trim() || !canSave))}>
+        {saving ? "Save template" : action === "update" ? "Save changes" : "Add to queue"}
       </button>
     </div>
   </>;
 
   return <Dialog title={title} project={(experiment ?? entry)?.cwd} controls={controls} close={close}>
-    {experiment ? <ExperimentForm entry={experiment} job={job} submit={values => save(experiment, values)}
+    {experiment ? <ExperimentForm key={source?.name} entry={experiment} initial={initial} template={saving} submit={values => save(experiment, values)}
       onError={setError}>{footer}</ExperimentForm> : !entry ? <div className="queue-empty">
       {entryId ? <div role="alert">{error || "Training function changed. Reopen the form to refresh."}</div> : <>
         Define a top-level <code>train</code> in a Python file in the project root, then reopen Add training.
@@ -132,7 +163,7 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
         <label className="queue-field">Training function
           {job ? <input readOnly value={job.function} title={job.function} /> :
             <select value={entry.id} disabled={busy} title={entry.module + "." + entry.function} onChange={e => {
-              setEntry(e.target.value); setDraft({}); setError("");
+              setEntry(e.target.value); setSource(undefined); setDraft({}); setError("");
             }}>
               {data!.entries.map(e => <option key={e.id} value={e.id}>
                 {e.module}.{e.function}{projects.size > 1 ? " · " + e.cwd : ""}
