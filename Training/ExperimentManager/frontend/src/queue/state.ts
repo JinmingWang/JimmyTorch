@@ -33,6 +33,7 @@ interface Snapshot {
   jobs: Job[];
   failure: { id: string; error: string } | null;
   entries: Entry[];
+  saved_entries?: Entry[];
   revision: number;
   paused: boolean;
   worker: boolean;
@@ -71,6 +72,10 @@ async function sync(change?: object) {
 }
 
 export const refreshQueue = () => sync();
+
+export function findEntry(data: Snapshot | undefined, id?: string) {
+  return data?.entries.find(e => e.id === id) ?? data?.saved_entries?.find(e => e.id === id);
+}
 
 export async function changeQueue(change: object, revision: number) {
   if (useQueue.getState().busy) throw new Error("Another queue change is in progress.");

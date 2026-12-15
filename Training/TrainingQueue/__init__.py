@@ -131,7 +131,7 @@ class TrainingQueue:
             return dict(revision=state["revision"] + bool(db.total_changes), paused=bool(state["paused"]),
                         worker=alive, waiting=state["waiting"], jobs=list(self._records(db)),
                         failure=dict(failure) if failure else None,
-                        entries=[{k: e[k] for k in ("id", "module", "function", "fields", "cwd")} for e in entries])
+                        entries=[calls.public_entry(e) for e in entries])
 
     def __str__(self):
         snapshot = self._snapshot()
@@ -150,14 +150,15 @@ class TrainingQueue:
 
 
 def _append(db, spec, entry, changes, source):
-    browser = spec is None
     previous = None
     if source is not None:
         row = db.execute("SELECT entry,kwargs FROM jobs WHERE id=?", (source,)).fetchone()
         if not row:
             raise Conflict("Original job no longer exists")
         entry, previous = row["entry"], calls.loads(row["kwargs"])
-    if browser:
+    # Dashboard calls always identify an entry, even when freshly discovered.
+    browser = entry is not None
+    if spec is None:
         row = db.execute("SELECT spec FROM entries WHERE id=?", (entry,)).fetchone()
         if not row:
             raise ValueError("Choose a registered training function")

@@ -13,7 +13,8 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
-from ..TrainingQueue import TrainingQueue, Conflict
+from ..TrainingQueue import TrainingQueue, Conflict, calls
+from ..TrainingQueue.discovery import discover
 from ..TrainingQueue.storage import reconcile, transaction
 
 
@@ -35,8 +36,21 @@ def _json(data):
                              headers={"Cache-Control": "no-store"})
 
 
-def _snapshot(queue):
+def _snapshot(queue, found):
     data = queue._snapshot()
+    # Keep the original parameter forms for editing and duplicating saved calls.
+    # For a new job prefer the current file over an older registration in that directory.
+    available = {(e["cwd"], e["module"], e["function"]): calls.public_entry(e) for e in found.values()}
+    saved = []
+    for entry in data["entries"]:
+        key = (entry["cwd"], entry["module"], entry["function"])
+        if entry["id"] in found:
+            continue
+        if entry["id"].startswith(calls.FILE_ENTRY) or key in available:
+            saved.append(entry)
+        else:
+            available[key] = entry
+    data.update(entries=list(available.values()), saved_entries=saved)
     for job in data["jobs"]:
         if job["run_dir"]:
             path = Path(job["run_dir"])
@@ -56,7 +70,7 @@ def _job(queue, job_id):
     return _json(job)
 
 
-def _apply(queue, payload):
+def _apply(queue, payload, project):
     permitted = {"add": {"entry", "kwargs"}, "update": {"job", "kwargs"}, "move": {"job", "index"},
                  "duplicate": {"job", "kwargs"}, "remove": {"job"}, "stop": {"job"}, "pause": set(), "resume": set()}
     if not isinstance(payload, dict) or type(payload.get("revision")) is not int:
@@ -67,8 +81,14 @@ def _apply(queue, payload):
         raise ValueError("Invalid queue operation or fields")
     if any(not isinstance(payload[key], str) for key in ("job", "entry") if key in payload):
         raise ValueError("Invalid queue ID")
+    found = discover(project)
+    if action == "add" and payload["entry"].startswith(calls.FILE_ENTRY):
+        spec = found.get(payload["entry"])
+        if not spec:
+            raise Conflict("Training function changed or disappeared. Reopen Add training.")
+        payload["spec"] = spec
     queue._change(action, expected=revision, **payload)
-    return _snapshot(queue)
+    return _snapshot(queue, found)
 
 
 def _log(folder, job):
@@ -84,6 +104,7 @@ def _log(folder, job):
 
 
 def add_queue_routes(app):
+    project = Path.cwd()
     root = app["runs_root"].resolve()
     folder = root / ".queue"
 
@@ -93,7 +114,7 @@ def add_queue_routes(app):
 
     async def read(request):
         _local(request)
-        return await asyncio.to_thread(lambda: _snapshot(queue()))
+        return await asyncio.to_thread(lambda: _snapshot(queue(), discover(project)))
 
     async def change(request):
         _local(request)
@@ -101,7 +122,7 @@ def add_queue_routes(app):
             raise web.HTTPUnsupportedMediaType()
         try:
             payload = await request.json()
-            return await asyncio.to_thread(lambda: _apply(queue(), payload))
+            return await asyncio.to_thread(lambda: _apply(queue(), payload, project))
         except (TypeError, ValueError) as exc:
             raise web.HTTPBadRequest(text=str(exc)) from exc
         except Conflict as exc:

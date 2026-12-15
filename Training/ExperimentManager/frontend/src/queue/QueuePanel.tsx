@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLiveStore } from "../state/liveStore";
-import { changeQueue, jobTitle, refreshQueue, useQueue, type Job, type Entry } from "./state";
+import { changeQueue, findEntry, jobTitle, refreshQueue, useQueue, type Job, type Entry } from "./state";
 import { JobEditor, type Editor } from "./JobEditor";
 import "./queue.css";
 
@@ -37,7 +37,7 @@ export function QueuePanel() {
 
   function row(job: Job, index: number) {
     const name = jobTitle(job);
-    const parameters = summary(job, data!.entries.find(entry => entry.id === job.entry));
+    const parameters = summary(job, findEntry(data, job.entry));
     const target = drag?.over === index && drag.id !== job.id;
     const model = job.function.replace(/^main_/, "").replace(/\.train$/, "");
     return <div className={"queue-row " + job.status + (target ? " drop" : "")} key={job.id}
@@ -93,7 +93,10 @@ export function QueuePanel() {
         <button onClick={() => void change(resume ? "resume" : "pause")}
           title={resume ? "Continue launching jobs" : "Finish current training and hold pending jobs"}
           disabled={busy || stopping || (!!active && !data.worker)}>{resume ? "Resume" : "Pause"}</button>
-        <button className="q-primary" onClick={() => setEditor({ action: "add" })}>+ Add training</button>
+        <button className="q-primary" onClick={async () => {
+          await refreshQueue();
+          setEditor({ action: "add" });
+        }}>+ Add training</button>
       </div>
     </div>
     {(error || problem) && <div role="alert">{error || problem} <button onClick={() => {

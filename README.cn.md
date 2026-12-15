@@ -62,7 +62,11 @@ queue.add(train, run_name="short", n_epochs=3)
 queue.add(train, run_name="full", n_epochs=10)
 ```
 
-在实验管理器中，点击 **Current Training** 右侧的 **Training Queue** 即可展开队列，拖动排序、编辑或移除等待中的任务。只想把函数加入 **Add training** 列表时，使用 `TrainingQueue().register(train)`，无需启动训练。项目内嵌 JimmyTorch 时，从 `JimmyTorch.Training` 导入即可。
+从项目根目录启动实验管理器，打开 **Training Queue → Add training**。它会静态分析根目录下的所有 `.py` 文件，自动列出符合约定的 [train 函数](main.py)。文件名无需特定前缀，也无需预先注册。新增或修改文件后，重新打开窗口即可刷新。
+
+每个文件在顶层定义一个不带装饰器的同步函数，例如 `def train(run_name: str, *, comments: str, epochs=10)`。逐一声明参数，允许按名称传入。没有默认值的参数为必填项。默认值使用字面量，或在函数前直接赋值的字面量常量。直接启动训练的代码放在 `if __name__ == "__main__":` 内。
+
+其他可导入的训练入口仍可通过 `TrainingQueue().register(train)` 手动注册。项目内嵌 JimmyTorch 时，从 `JimmyTorch.Training` 导入即可。
 
 [Python 队列用法](docs/training.html#queue) · [图形界面操作](docs/experiment-manager.html#queue)
 

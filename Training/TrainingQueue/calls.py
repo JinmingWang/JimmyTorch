@@ -9,6 +9,9 @@ from pathlib import Path
 import sys
 
 
+FILE_ENTRY = "file-"
+
+
 def pack(value):
     if isinstance(value, Path):
         return {"$path": str(value)}
@@ -45,17 +48,17 @@ def loads(text):
     return unpack(json.loads(text))
 
 
-def _field(param):
-    required = param.default is inspect.Parameter.empty
-    default = None if required else param.default
-    hint = inspect.formatannotation(param.annotation).strip("'").split(" | ")[0]
-    kinds = {"int": "int", "float": "float", "bool": "bool", "str": "str", "Path": "path",
+def field(name, default=inspect.Parameter.empty, annotation=""):
+    required = default is inspect.Parameter.empty
+    default = None if required else default
+    hint = annotation.strip("'").split(" | ")[0].split("[")[0]
+    kinds = {"int": "int", "float": "float", "bool": "bool", "str": "str", "Path": "path", "pathlib.Path": "path",
              "list": "json", "tuple": "tuple", "dict": "json"}
     kind = kinds.get(hint, kinds.get(type(default).__name__, "auto"))
     if isinstance(default, Path):
         kind = "path"
-    return dict(name=param.name, required=required, default=default, kind=kind,
-                nullable=(not required and default is None) or "None" in str(param.annotation))
+    return dict(name=name, required=required, default=default, kind=kind,
+                nullable=(not required and default is None) or "None" in annotation)
 
 
 def describe(train, kwargs=None):
@@ -82,21 +85,29 @@ def describe(train, kwargs=None):
         if param.kind == param.POSITIONAL_ONLY:
             raise TypeError("Queued training parameters must accept keywords")
         if param.kind not in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
-            fields.append(_field(param))
+            fields.append(field(param.name, param.default, inspect.formatannotation(param.annotation)))
     if kwargs is not None:
         sig.bind(**kwargs)
         # For **kwargs only expose keys explicitly supplied by the Python caller.
         names = {field["name"] for field in fields}
         for key in sorted(kwargs.keys() - names):
-            fields.append(_field(inspect.Parameter(key, inspect.Parameter.KEYWORD_ONLY)))
+            fields.append(field(key))
+    return specification(name, train.__name__, source, root, Path.cwd(), fields)
+
+
+def specification(name, function, source, root, cwd, fields):
     # Never persist a whole environment (which can include credentials).
     env = {key: os.environ.get(key) for key in
            ("CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
             "MKL_THREADING_LAYER", "PYTHONPATH")}
-    spec = dict(module=name, function=train.__name__, source=str(source), root=str(root),
-                cwd=os.getcwd(), python=sys.executable, fields=fields, env=env)
+    spec = dict(module=name, function=function, source=str(source), root=str(root),
+                cwd=str(cwd), python=sys.executable, fields=fields, env=env)
     spec["id"] = hashlib.sha256(dumps(spec).encode()).hexdigest()[:24]
     return spec
+
+
+def public_entry(spec):
+    return {k: spec[k] for k in ("id", "module", "function", "fields", "cwd")}
 
 
 def _restore(value, template):

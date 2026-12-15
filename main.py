@@ -1,3 +1,9 @@
+"""SampleCNN training entry point for Python and the Training Queue.
+
+Start Experiment Manager from this directory and open Add training to select
+main.train. Any project-root .py file works, for example baseline.py.
+"""
+
 from JimmyExperiment import JimmyExperiment
 from Models import SampleCNN
 from Datasets import DEVICE
@@ -8,8 +14,13 @@ import os
 def train(run_name: str = "sample_cnn_baseline", *, n_epochs: int = 10,
           comments: str = "Training SampleCNN on MNIST"):
     """
-    Train the SampleCNN model on MNIST dataset.
-    Returns the trainer object.
+    Train SampleCNN on MNIST and return the trainer to direct Python callers.
+
+    For automatic discovery, define one undecorated, synchronous top-level
+    function named train. Use explicit parameters that accept keywords.
+    Omit a default to make a field required (e.g. comments: str after *).
+    Use literals or module constants assigned a literal above this function.
+    Build the experiment here and keep direct launches under the main guard.
     """
     # Create experiment with custom directory name
     experiment = JimmyExperiment(comments=comments, dir_name=run_name)
@@ -21,10 +32,7 @@ def train(run_name: str = "sample_cnn_baseline", *, n_epochs: int = 10,
     experiment.constants["eval_interval"] = 1
     experiment.constants["early_stop_lr"] = 1e-6
     
-    # Start training
-    trainer = experiment.start()
-    
-    return trainer
+    return experiment.start()
 
 
 def test(run_folder: str, set_name: str = "test") -> None:

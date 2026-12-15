@@ -71,12 +71,12 @@
 .queue-name strong { font-size: .9rem; color: var(--text-strong); }
 .queue-name small, .queue-values { font: .78rem var(--font-mono); }
 .queue-name small, .queue-comment { margin-top: .18rem; }
-.queue-panel summary { cursor: pointer; color: var(--text); padding: .78rem 0 .1rem; }
-.queue-panel details[open] > summary { padding-bottom: .72rem; }
+.queue-dialog summary { cursor: pointer; padding: .48rem 0; }
+.queue-dialog summary:hover { color: var(--cyan); }
 .queue-dialog {
-  width: min(35rem, calc(100% - 1.5rem));
+  width: min(36rem, calc(100% - 1.5rem));
   max-height: 88dvh;
-  padding: 1.25rem;
+  padding: .85rem 1rem;
   background: var(--bg-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -84,21 +84,34 @@
   box-shadow: 0 16px 80px #0004;
 }
 .queue-dialog::backdrop { background: #040e1888; }
-.queue-dialog h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; min-width: 0; flex: 1; }
-.queue-dialog .queue-heading { margin-bottom: 1rem; }
-.queue-field { display: grid; min-width: 0; gap: .3rem; overflow-wrap: anywhere; }
-.queue-dialog :is(input, select, textarea) { width: 100%; min-width: 0; cursor: text; padding: .6rem; }
+.queue-dialog h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.queue-dialog .queue-heading { margin-bottom: .6rem; flex-wrap: nowrap; }
+.queue-project {
+  flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: .72rem var(--font-mono); color: var(--text-dim);
+}
+.queue-dialog .queue-heading button { line-height: 1; padding: .3rem .45rem; }
+.queue-field { display: grid; min-width: 0; gap: .16rem; overflow-wrap: anywhere; align-content: end; }
+.queue-dialog :is(input, select, textarea) {
+  width: 100%; min-width: 0; cursor: text; padding: .32rem .46rem; text-overflow: ellipsis;
+}
+.queue-dialog :is(input, select) { height: 1.9rem; }
+.queue-dialog input[readonly] { cursor: default; color: var(--text-dim); }
 .queue-dialog select { cursor: pointer; }
 .queue-dialog textarea { resize: vertical; }
 .queue-dialog small { overflow-wrap: anywhere; display: block; margin-top: .3rem; font: .75rem var(--font-mono); }
 .queue-dialog b { color: var(--cyan); }
 .queue-dialog pre { overflow: auto; max-height: 54dvh; padding: .85rem; background: var(--bg-2); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.queue-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
-.queue-field.wide { grid-column: 1 / -1; }
-.queue-dialog form > .queue-fields:not(:empty) { margin: 1rem 0; }
+.queue-fields { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: .45rem .65rem; }
+.queue-dialog details .queue-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.queue-field.wide,
+.queue-dialog form > .queue-fields > :nth-child(odd):is(:last-child, :has(+ .wide)) { grid-column: 1 / -1; }
+.queue-dialog .queue-fields { margin-bottom: .6rem; }
 .queue-dialog details, .queue-footer { border-top: 1px solid var(--border); }
-.queue-footer { padding-top: 1rem; margin-top: 1rem; }
-.queue-footer small { flex: 1; }
+.queue-footer { padding-top: .6rem; }
+.queue-footer small { flex: 1; margin: 0; }
+.queue-dialog:has(form) { padding-bottom: 0; scroll-padding-bottom: 3.25rem; }
+.queue-dialog form .queue-footer { position: sticky; bottom: 0; padding-bottom: .7rem; background: var(--bg-1); }
 @container training-queue (max-width: 850px) {
   .queue-row { grid-template-columns: 5.8rem minmax(0, 1fr) auto; gap: .5rem; }
   .queue-description { grid-column: 2 / -1; grid-row: 2; }

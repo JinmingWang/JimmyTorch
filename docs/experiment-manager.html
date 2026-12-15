@@ -48,17 +48,14 @@ python -m Training.ExperimentManager</code></pre>
 
       <section class="section" aria-labelledby="queue"><h2 id="queue">Training queue</h2>
         <p>The dashboard opens with <strong>Current Training</strong> expanded. On localhost, select <strong>Training Queue</strong> on the right to slide the waiting list into view. The badge counts only waiting jobs. Select <strong>Current Training</strong> on the left to return to the live controls.</p>
-        <p>In your project environment, <a href="training.html#queue">submit a Python call</a> or register a training function once to make it available in <strong>Add training</strong>.</p>
-        <pre><code>from Training import TrainingQueue
-from main import train
-
-TrainingQueue().register(train)</code></pre>
+        <p>Launch the dashboard from the trusted project root using the project's Python interpreter. Each time you open <strong>Add training</strong>, it scans all <code>.py</code> files directly in that directory for a <a href="training.html#train-entry">top-level train function</a>. For example, <code>baseline.py</code> appears as <code>baseline.train</code>. The scan reads the source without importing it. No filename prefix or prior submission is required.</p>
+        <p>Reopen the form to see new files or parameter changes. If a signature changes before submission, reopen the form and check the new defaults. <code>--runs-root</code> selects the history and queue. The project path in the window identifies the code used for the job. Additional functions registered in Python with <code>queue.register(train)</code> remain available.</p>
         <figure class="guide-figure">
           <a href="assets/images/experiment-manager/training-queue.webp"><img src="assets/images/experiment-manager/training-queue.webp" width="1376" height="637" loading="lazy" alt="Training Queue is expanded with 15 waiting jobs. The first three are s64, l128 and m128. Current Training is collapsed on the left."></a>
           <figcaption>The queue stays the same height as Current Training. Scroll through waiting jobs while Pause and Add training stay in view. To run l128 next, use its up arrow or drag it above s64.</figcaption>
         </figure>
         <ul>
-          <li><strong>Add training</strong> uses the registered function's parameters. Fill in the required fields and expand optional parameters to override defaults. Use <strong>Duplicate</strong> to start from earlier settings and give the new run a fresh name.</li>
+          <li>Choose a <strong>Training function</strong>, fill in the required fields and expand <strong>Optional parameters</strong> to override defaults. <strong>Edit</strong> keeps the same function and position, with changed parameters at the top. Use <strong>Duplicate</strong> to start from earlier settings and give the new run a fresh name.</li>
           <li><strong>Pause</strong> holds future launches. In <strong>Current Training</strong>, use <strong>Log</strong> to inspect output or <strong>Stop</strong> to interrupt a queue job and pause future launches. A direct training run cannot be stopped here.</li>
           <li>In <strong>Current Training</strong>, <strong>View run</strong> opens the linked experiment. A job can still be profiling after the training panel reports completion. The next launch waits for process exit. Jobs leave the waiting list when they start. Select their experiment in the run tree to open <strong>Training log</strong> or <strong>Queue similar</strong>. The log viewer shows the last 64 KiB.</li>
           <li>Changes from Python and other tabs appear automatically. If the queue changes during an edit, review the current job before retrying. The worker continues when the dashboard closes.</li>

@@ -62,7 +62,11 @@ queue.add(train, run_name="short", n_epochs=3)
 queue.add(train, run_name="full", n_epochs=10)
 ```
 
-In Experiment Manager, select **Training Queue** on the right of **Current Training** to edit, reorder or remove waiting jobs. Use `TrainingQueue().register(train)` to populate **Add training** without launching a job. In an embedded checkout, import from `JimmyTorch.Training`.
+Start Experiment Manager from the project root. **Training Queue → Add training** scans every top-level `.py` file for a function like [main.train](main.py). No filename prefix or registration is required. Reopen the form to pick up changes.
+
+Use one undecorated, synchronous top-level `def train(run_name: str, *, comments: str, epochs=10)` per file. Declare each parameter by name and allow keyword calls. Parameters without defaults are required. Use literal defaults or constants defined above the function. Guard direct launches with `if __name__ == "__main__":`.
+
+Use `TrainingQueue().register(train)` for other importable entry points. In an embedded checkout, import from `JimmyTorch.Training`.
 
 [Python queue guide](docs/training.html#queue) · [Dashboard controls](docs/experiment-manager.html#queue)
 

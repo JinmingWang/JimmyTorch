@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 import importlib
+import importlib.util
 import os
 from pathlib import Path
 import signal
@@ -17,7 +18,7 @@ if __name__ == "__main__":
     __package__ = "Training.TrainingQueue"
 
 from .._locks import exclusive_file, locked
-from .calls import loads
+from .calls import FILE_ENTRY, loads
 from .storage import reconcile, transaction
 
 
@@ -43,7 +44,19 @@ def _execute(folder, job):
                     time.sleep(0.25)
                 _thread.interrupt_main()
             threading.Thread(target=check_stop, daemon=True).start()
-        module = importlib.import_module(spec["module"])
+        # Load the exact file, including names like "baseline.v2.py". Explicit
+        # Python registrations still need normal package import semantics.
+        if spec["id"].startswith(FILE_ENTRY):
+            source = Path(spec["source"])
+            if source.is_symlink() or source.parent != Path(spec["cwd"]):
+                raise ImportError(f"Training file moved outside the project: {source}")
+            name = source.stem if source.stem.isidentifier() and source.stem not in sys.modules else "_queue_training"
+            module_spec = importlib.util.spec_from_file_location(name, source)
+            module = importlib.util.module_from_spec(module_spec)
+            sys.modules[name] = module
+            module_spec.loader.exec_module(module)
+        else:
+            module = importlib.import_module(spec["module"])
         if Path(module.__file__).resolve() != Path(spec["source"]):
             raise ImportError(f"Expected {spec['source']}, found {module.__file__}")
         getattr(module, spec["function"])(**loads(row["kwargs"]))

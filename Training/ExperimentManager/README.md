@@ -8,6 +8,14 @@ select **Current Training** on the left to return to live metrics and controls
 for the running job. Select a finished experiment in the run tree to inspect
 its log or queue another call with similar settings.
 
+Start the server in the trusted project root with the project's interpreter.
+**Add training** scans the `.py` files directly in that directory without
+importing them. The working directory selects the code, while `--runs-root`
+selects the shared queue and records. Reopen the form to refresh signatures.
+See the [entry point format](../../docs/training.html#train-entry) and
+[working example](../../main.py). Only submit code you trust. The worker
+imports the selected module when it dispatches a job.
+
 [Python quick start](../../docs/training.html#queue) · [Dashboard guide](../../docs/experiment-manager.html#queue)
 
 The worker owns scheduling independently of aiohttp. Each local, resolved

@@ -55,6 +55,29 @@ trainer = experiment.start()</code></pre>
       </section>
 
       <section class="section" aria-labelledby="queue"><h2 id="queue">Queue training calls</h2>
+        <h3 id="train-entry">Write a discoverable train function</h3>
+        <p>Save a file such as <code>baseline.py</code> in the project root. Start Experiment Manager there with the project's Python interpreter. Open <a href="experiment-manager.html#queue">Training Queue → Add training</a> and select <code>baseline.train</code>. The bundled <code>main.py</code> follows the same convention.</p>
+        <pre><code>from JimmyExperiment import JimmyExperiment
+from Models import SampleCNN
+
+EPOCHS = 10
+
+def train(run_name: str, *, comments: str, n_epochs: int = EPOCHS):
+    experiment = JimmyExperiment(comments=comments, dir_name=run_name)
+    experiment.model_cfg.cls = SampleCNN
+    experiment.dataset_cfg.set_name = "train"
+    experiment.constants["n_epochs"] = n_epochs
+    return experiment.start()
+
+if __name__ == "__main__":
+    train(run_name="baseline", comments="Measure the initial MNIST accuracy.")</code></pre>
+        <ul>
+          <li>Use one plain, synchronous <code>def train(...)</code> at module level. Keep it free of decorators and <code>yield</code>. Put direct launches under the main guard so importing the file cannot start a second run.</li>
+          <li>Declare explicit parameters that accept keywords. A bare <code>*</code> can introduce keyword-only parameters. Positional-only parameters, <code>*args</code> and <code>**kwargs</code> are excluded from discovery. Type hints are optional. Here <code>run_name</code> and <code>comments</code> are required and <code>n_epochs</code> defaults to 10.</li>
+          <li>Use literal defaults such as strings, finite numbers, booleans, <code>None</code>, lists, tuples and dictionaries with string keys. You can also reference a constant assigned a literal earlier in the same file. Move computed defaults inside the function, for example by using <code>None</code> as a default.</li>
+          <li>The dashboard reads syntax without importing files or evaluating expressions. It scans regular <code>.py</code> files directly in the launch directory, regardless of filename prefix. Reopen the form after changes. For functions in packages, functions with a different name or dynamic defaults, use <code>queue.register(train)</code> from Python.</li>
+        </ul>
+        <h3>Submit from Python</h3>
         <p>Pass the function itself to <code>add</code>. The worker calls it later in a fresh Python process. The function can configure a custom experiment, call <code>experiment.start()</code> and finish profiling or testing before returning. Ordinary direct calls remain synchronous.</p>
         <pre><code>from Training import TrainingQueue
 from main import train
@@ -77,7 +100,7 @@ queue.update(job, n_epochs=4)
 print(queue.jobs())
 queue.resume()</code></pre>
         <div class="table-wrap"><table><thead><tr><th>Python</th><th>Effect</th></tr></thead><tbody>
-          <tr><td><code>queue.register(train)</code></td><td>Make a function available under <a href="experiment-manager.html#queue">Add training</a>. Submitting a call also registers it.</td></tr>
+          <tr><td><code>queue.register(train)</code></td><td>Expose an additional importable function in <a href="experiment-manager.html#queue">Add training</a> without launching it. Python submissions register their functions automatically.</td></tr>
           <tr><td><code>queue.jobs()</code></td><td>Active job followed by pending jobs. Each dictionary includes <code>id</code>, <code>function</code>, <code>kwargs</code>, <code>status</code>, timestamps, <code>run_dir</code> and <code>log_path</code>.</td></tr>
           <tr><td><code>queue.remove(job)</code></td><td>Remove only a pending job. Edits fail with <code>Conflict</code> if that job has already started.</td></tr>
           <tr><td><code>queue.stop(job)</code></td><td>Request a graceful interrupt for the identified running job and pause future launches. Check existing checkpoints before deciding how to continue.</td></tr>
