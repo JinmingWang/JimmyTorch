@@ -2,7 +2,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { useLiveStore } from "../state/liveStore";
 import { formatInt, formatRate, formatPercent, formatDuration } from "../utils/format";
 
-export function TrainingStrip({ panel }: { panel: RefObject<HTMLElement> }) {
+export function TrainingStrip({ panel, onReturn }: { panel: RefObject<HTMLElement>; onReturn(): void }) {
   const [past, setPast] = useState(false);
   const snapshot = useLiveStore((s) => s.snapshot);
   const ws = useLiveStore((s) => s.wsState);
@@ -18,7 +18,7 @@ export function TrainingStrip({ panel }: { panel: RefObject<HTMLElement> }) {
   const live = ws === "open" && snapshot.connected;
   const state = ws !== "open" ? "Offline" : !live && (status === "training" || status === "evaluating") ? "Disconnected" : status;
   const gpu = system.gpus?.find((g) => g.training_ranks?.length)?.utilization ?? system.gpu_util;
-  return <button className="training-strip" type="button" onClick={() => window.scrollTo({ top: 0 })}
+  return <button className="training-strip" type="button" onClick={() => { onReturn(); window.scrollTo({ top: 0 }); }}
     title="Return to current training">
     <strong className={live ? "reporting" : ""}>{state}</strong>
     <span className="strip-name">{run.run_name}</span>

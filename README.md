@@ -49,6 +49,23 @@ One standalone dashboard can follow current training and inspect historical runs
 
 Use **Compare models** to plot one point per run against measurements, custom metric summaries, or numeric hyperparameters. [Comparison guide](docs/experiment-manager.html#comparison)
 
+## Training queue
+
+Submit ordinary Python training calls from the project root. One background worker runs them in order, each in a fresh interpreter. The submitting script can exit and the dashboard can be offline.
+
+```python
+from Training import TrainingQueue
+from main import train
+
+queue = TrainingQueue()
+queue.add(train, run_name="short", n_epochs=3)
+queue.add(train, run_name="full", n_epochs=10)
+```
+
+In Experiment Manager, select **Training Queue** on the right of **Current Training** to edit, reorder or remove waiting jobs. Use `TrainingQueue().register(train)` to populate **Add training** without launching a job. In an embedded checkout, import from `JimmyTorch.Training`.
+
+[Python queue guide](docs/training.html#queue) · [Dashboard controls](docs/experiment-manager.html#queue)
+
 ## Quick start
 
 ```bash
@@ -89,6 +106,7 @@ Experiment Manager supports both pipelines, displaying all detected GPUs and gro
 Datasets/                     Batch contracts and preprocessing utilities
 Models/                       Model base class, layers, losses, and attention
 DiffusionModels/              DDPM, DDIM, Score-SDE, and DPM-Solver++ processes
+Training/TrainingQueue/       Sequential jobs and background execution
 Training/ExperimentManager/   Local logging, live client, server, and dashboard
 JimmyExperiment.py            Component assembly and run lifecycle
 JimmyTrainer.py               Training, evaluation, scheduling, and checkpoints

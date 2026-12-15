@@ -9,10 +9,18 @@ ModelRecord = dict[str, RunRecord]
 DatasetRecord = dict[str, ModelRecord]
 
 
+def _directories(path):
+    # Queue state, monitor settings, locks and archives are not experiment records.
+    with os.scandir(path) as entries:
+        for entry in entries:
+            if not entry.name.startswith(".") and entry.is_dir():
+                yield entry.name
+
+
 class RunRecordManager:
     def __init__(self, root: str = "./Runs"):
         self.records: dict[str, DatasetRecord] = dict()
-        for dataset_name in os.listdir(root):
+        for dataset_name in _directories(root):
             dataset_path = os.path.join(root, dataset_name)
             self.records[dataset_name]: DatasetRecord = self.__processDataset(dataset_path)
 
@@ -38,7 +46,7 @@ class RunRecordManager:
 
     def __processModel(self, path: str) -> ModelRecord:
         records: ModelRecord = dict()
-        for run_name in os.listdir(path):
+        for run_name in _directories(path):
             run_path = os.path.join(path, run_name)
             records[run_name]: RunRecord = self.__processRecord(run_path)
 
@@ -47,7 +55,7 @@ class RunRecordManager:
 
     def __processDataset(self, path: str) -> DatasetRecord:
         records: DatasetRecord = dict()
-        for model_name in os.listdir(path):
+        for model_name in _directories(path):
             dataset_path = os.path.join(path, model_name)
             records[model_name]: ModelRecord = self.__processModel(dataset_path)
 

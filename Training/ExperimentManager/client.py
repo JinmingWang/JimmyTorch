@@ -286,6 +286,7 @@ class ExperimentManagerClient:
     def _registration(self):
         return {
             "run_id": self.run_id, "telemetry_interval": self.refresh_interval,
+            "queue_job_id": os.environ.get("JIMMYTORCH_QUEUE_JOB"),
             "dataset": self.dataset_name, "model": self.model_name,
             "run_name": self.run_name, "run_dir": self.run_dir,
             "epochs": self.epochs, "steps_per_epoch": self.steps_per_epoch,

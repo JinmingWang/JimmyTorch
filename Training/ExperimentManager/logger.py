@@ -50,6 +50,11 @@ class ExperimentLogger:
             prepare_directories(self._locks, run_dir, save_dir, mode)
             self._conn = storage.open_db(self._db_path)
             self._initialize(mode)
+            job = os.environ.get("JIMMYTORCH_QUEUE_JOB")
+            if job:
+                from ..TrainingQueue.storage import attach_run
+                attach_run(os.environ["JIMMYTORCH_QUEUE_FOLDER"], job, run_dir)
+                self.set_meta("queue_job_id", job)
         except BaseException:
             if hasattr(self, "_conn"):
                 self._conn.close()
@@ -64,7 +69,7 @@ class ExperimentLogger:
                                    for table in ("scalars", "figures"))
         now = str(time.time())
         with conn:
-            conn.execute("DELETE FROM meta WHERE key IN ('closed_at','error_message','model_profile')")
+            conn.execute("DELETE FROM meta WHERE key IN ('closed_at','error_message','model_profile','queue_job_id')")
             fields = dict(dataset_name=self.dataset_name, model_name=self.model_name, run_name=self.run_name,
                           created_at=storage.get_meta(conn, "created_at") or now, updated_at=now,
                           status=STATUS_IDLE, iterations_per_second="", writer_protocol="lock-v1",

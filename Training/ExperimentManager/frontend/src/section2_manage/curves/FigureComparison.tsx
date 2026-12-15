@@ -1,7 +1,8 @@
 import { figuresFor, useRevision } from "../../state/runData";
 import { useEffect, useRef, useState } from "react";
 import { type RunNode } from "../../api/rest";
-import { effectiveColor, keyOf } from "../../state/uiStore";
+import { keyOf } from "../../state/uiStore";
+import { FigureMarker } from "../RunMarker";
 import { download, drawDifference, drawGrid, loadFrame, type Frame, type Source } from "./figureFrames";
 import "./figureComparison.css";
 
@@ -16,7 +17,7 @@ function Difference({ a, b }: { a: HTMLImageElement; b: HTMLImageElement }) {
 
 function Caption({ frame }: { frame: Frame }) {
   return <div className="sync-caption" title={frame.node.path}>
-    <i style={{ background: effectiveColor(frame.node) }} />
+    <FigureMarker node={frame.node} />
     <span>{frame.node.model} / {frame.node.run_name}</span>
     <b>{frame.step != null ? "Step " + frame.step.toLocaleString() : "—"}</b>
   </div>;

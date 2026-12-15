@@ -1,3 +1,4 @@
+import { refreshQueue } from "./queue/state";
 import { attempt, useSaveProblem } from "./state/saves";
 import { useEffect } from "react";
 import { Route, Switch } from "wouter";
@@ -19,6 +20,7 @@ export function App() {
       onMessage: (msg) => {
         if (msg.type === "live_snapshot") setSnapshot(msg.payload);
         else if (msg.type === "tree_updated") applyTreeUpdate(msg.payload);
+        else if (msg.type === "queue_updated") void refreshQueue();
       },
       onStateChange: (s) => setWsState(s),
     });

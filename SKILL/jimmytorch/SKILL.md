@@ -35,6 +35,7 @@ Read only the references needed for the request:
 - Dataset implementation or loading changes: [references/datasets.md](references/datasets.md)
 - Model, loss, checkpoint, or reusable-layer changes: [references/models.md](references/models.md)
 - Experiment configuration, training, evaluation, or resume behavior: [references/training.md](references/training.md)
+- Persistent training queue, submission, inspection and recovery: [references/training.md#training-queue](references/training.md#training-queue)
 - Dashboard, SQLite records, live reporting, or learning-rate control: [references/experiment-manager.md](references/experiment-manager.md)
 - Diffusion, trajectory, sequence, cost, or 3D helpers: [references/utilities.md](references/utilities.md)
 - Exact public-name lookup: [references/api.md](references/api.md)

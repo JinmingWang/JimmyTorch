@@ -6,6 +6,7 @@ export type RunStatus =
   | "error";
 
 export interface RunIdentity {
+  queue_job_id?: string | null;
   id?: string | null;
   dataset: string | null;
   model: string | null;
@@ -74,6 +75,6 @@ export interface LiveSnapshot {
 }
 
 export interface WsMessage {
-  type: "live_snapshot" | "tree_updated";
+  type: "live_snapshot" | "tree_updated" | "queue_updated";
   payload: any;
 }

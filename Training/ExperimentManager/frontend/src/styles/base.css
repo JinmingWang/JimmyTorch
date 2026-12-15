@@ -42,6 +42,16 @@
   box-sizing: border-box;
 }
 
+/* Keep wheel and trackpad scrolling inside nested panes at both edges. */
+:where(
+  .section.queue-panel, .queue-dialog pre, .manage-tree, .curve-legend-scroll,
+  .summary-code, .color-picker-popover, .fullscreen-inner, .sync-content,
+  .comparison-page .manage-summary, .parameter-scroll, .bar-scroll,
+  .arch-diagram-scroll, dialog, textarea
+) {
+  overscroll-behavior: contain;
+}
+
 html,
 body,
 #root {
@@ -324,26 +334,12 @@ body {
   box-shadow: 0 0 12px rgba(255, 136, 108, 0.3);
 }
 
-/* ---- section 1 grid ---- */
-
-.section-live-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 1.25rem;
-  align-items: start;
-}
-
-@media (max-width: 900px) {
-  .section-live-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* ---- metric cards ---- */
 
+.resource-metrics { container: resources / inline-size; }
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: clamp(9rem, 13%, 12rem) 1fr 1.15fr minmax(24rem, 1.85fr);
   gap: 0.75rem;
 }
 
@@ -360,6 +356,13 @@ body {
 .metric-card.accent-lime { border-top-color: var(--lime); }
 .metric-card.accent-coral { border-top-color: var(--coral); }
 .metric-card.accent-yellow { border-top-color: var(--yellow); }
+
+.time-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: .25rem;
+}
 
 .metric-title {
   font-size: 0.72rem;
@@ -378,44 +381,18 @@ body {
 /* ---- LR panel ---- */
 
 .lr-panel {
-  background: var(--bg-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.9rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.lr-panel-header {
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-}
-
-.lr-values {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
 }
 
-.lr-values-label {
-  font-size: 0.7rem;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
+.lr-panel .history-line { color: var(--coral); }
+.lr-panel small { margin-left: .5rem; font: .72rem var(--font); color: var(--text-dim); }
+.lr-controls { display: flex; gap: .5rem; margin-top: .75rem; }
 
-.lr-values-value {
-  font-family: var(--font-mono);
-  color: var(--text-strong);
-  font-size: 1rem;
-}
-
-.lr-form {
-  display: flex;
-  gap: 0.5rem;
+@container resources (width < 63rem) {
+  .metric-grid { grid-template-columns: .65fr 1fr 1.15fr; }
+  .lr-panel { grid-column: 1 / -1; }
 }
 
 .lr-form input {
@@ -456,8 +433,6 @@ body {
 }
 
 /* Per-device telemetry shares the live panel's responsive width. */
-.resource-metrics { min-width: 0; }
-.resource-metrics .metric-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
 .gpu-section { margin-top: 1rem; }
 .gpu-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
 .gpu-section-heading h3 { margin: 0 0 0.6rem; font-size: 0.95rem; }

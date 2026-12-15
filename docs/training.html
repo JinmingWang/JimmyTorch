@@ -54,6 +54,45 @@ trainer = experiment.start()</code></pre>
         </div>
       </section>
 
+      <section class="section" aria-labelledby="queue"><h2 id="queue">Queue training calls</h2>
+        <p>Pass the function itself to <code>add</code>. The worker calls it later in a fresh Python process. The function can configure a custom experiment, call <code>experiment.start()</code> and finish profiling or testing before returning. Ordinary direct calls remain synchronous.</p>
+        <pre><code>from Training import TrainingQueue
+from main import train
+
+queue = TrainingQueue()
+queue.add(train, run_name="baseline", n_epochs=10)
+short = queue.add(train, run_name="short", n_epochs=3)
+print(queue)</code></pre>
+        <p>The first addition starts a background worker. The submitting process may exit. Use <code>from JimmyTorch.Training import TrainingQueue</code> when the framework is inside another project. Import that project's training function from its own module.</p>
+        <h3>Manage jobs from another session</h3>
+        <p>Open the same <code>Runs</code> folder on the same machine. Use the job ID returned by <code>add</code> or read it from <code>jobs()</code>. Positions count only waiting jobs. Position zero runs next.</p>
+        <pre><code>from Training import TrainingQueue
+from main import train
+
+queue = TrainingQueue()
+queue.pause()  # Let any current job finish
+job = queue.add(train, run_name="priority", n_epochs=2)
+queue.move(job, 0)
+queue.update(job, n_epochs=4)
+print(queue.jobs())
+queue.resume()</code></pre>
+        <div class="table-wrap"><table><thead><tr><th>Python</th><th>Effect</th></tr></thead><tbody>
+          <tr><td><code>queue.register(train)</code></td><td>Make a function available under <a href="experiment-manager.html#queue">Add training</a>. Submitting a call also registers it.</td></tr>
+          <tr><td><code>queue.jobs()</code></td><td>Active job followed by pending jobs. Each dictionary includes <code>id</code>, <code>function</code>, <code>kwargs</code>, <code>status</code>, timestamps, <code>run_dir</code> and <code>log_path</code>.</td></tr>
+          <tr><td><code>queue.remove(job)</code></td><td>Remove only a pending job. Edits fail with <code>Conflict</code> if that job has already started.</td></tr>
+          <tr><td><code>queue.stop(job)</code></td><td>Request a graceful interrupt for the identified running job and pause future launches. Check existing checkpoints before deciding how to continue.</td></tr>
+          <tr><td><code>queue.history()</code></td><td>All finished records, newest first. Inspect <code>exit_code</code>, <code>error</code> and the combined output log. A failed call leaves the next job eligible to start.</td></tr>
+        </tbody></table></div>
+        <h3>Prepare your training function</h3>
+        <ul>
+          <li>Use a synchronous top-level function in an importable Python file. Keep launch code under <code>if __name__ == "__main__":</code>. Build datasets and models inside the function. Call it with named arguments.</li>
+          <li>Use strings, finite numbers, booleans, <code>None</code>, paths, tuples, lists and string-keyed dictionaries. The queue saves the supplied values and defaults. It rejects lambdas, closures and live model instances. The caller receives a job ID. The trainer stays in the child process.</li>
+          <li>Give each new run its own directory. Existing <code>new</code>, <code>resume</code> and <code>replace</code> behavior remains under the control of your experiment. Let failures propagate so the worker can record the exit code.</li>
+          <li>The queue remembers the interpreter, working directory and module location. It imports the code in that location when the job starts. For frozen code, submit from a retained snapshot and share the same <code>Runs</code> directory. Keep credentials out of arguments and logs.</li>
+        </ul>
+        <div class="callout warning"><strong>One local queue per resolved run root.</strong>Use <code>TrainingQueue(runs_root)</code> and the dashboard's matching <code>--runs-root</code>. Your training function still controls its output locations. The worker waits for existing writer locks under the standard dataset/model/run layout. A separate direct launcher can still start work independently. Finish existing batch scripts before switching to the queue.</div>
+      </section>
+
       <section class="section" aria-labelledby="constants"><h2 id="constants">Experiment constants</h2>
         <div class="table-wrap"><table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
           <tr><td><code>n_epochs</code></td><td><code>100</code></td><td>Maximum number of epochs.</td></tr>

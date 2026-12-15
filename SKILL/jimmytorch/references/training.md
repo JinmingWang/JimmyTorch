@@ -47,6 +47,15 @@ Set `experiment.trainer_type` to a compatible class for another paradigm. Preser
 
 Use a tiny synthetic dataset and model to test component construction, one optimizer step, evaluation aggregation, scheduler update, checkpoint selection, resume, error closure, and operation with no monitor service. Avoid running the downloadable MNIST example unless network access and runtime cost are in scope.
 
+## Training queue
+
+Import `TrainingQueue` from `Training` or `JimmyTorch.Training` in an embedded checkout. Open `TrainingQueue(runs_root)` using the same resolved directory as Experiment Manager. Inspect `queue.jobs()` and `queue.history()` before submitting. Check for a separate batch launcher that may already have work scheduled.
+
+- `queue.add(train, **kwargs)` is a real launch request. It returns a stable ID. Submit only authorized jobs, using an importable top-level function and ordinary configuration values. Keep launch code guarded against module import. Preserve the requested working directory and interpreter. Code is imported at dispatch.
+- `queue.register(train)` exposes a callable to the local GUI without launching. `add` also registers it. Avoid adding secrets to persisted arguments.
+- Use `queue.move(job, 0)` for next, `queue.update(job, **changes)` for pending arguments and `queue.remove(job)` for pending removal. Re-read on conflicts. `queue.pause()` holds future launches. `queue.stop(job)` interrupts the active job and pauses the queue. Confirm the job ID and authorization before stopping.
+- Check the job's `status`, `exit_code`, `error`, `run_dir` and `log_path`. A zero exit code alone does not verify scientific results. Failed jobs advance without retry. After an interrupted worker, check the surviving process and outputs before explicitly resuming pending jobs. Never remove lock files to recover ownership.
+
 ## Separate distributed lifecycle
 
 Use `DistributedJimmyExperiment`, `DistributedJimmyTrainer`, `DistributedJimmyDataset`, and `DistributedJimmyModel` from `Distributed`. Never retrofit the original pipeline for DDP. Launch `distributed_main.py` with torchrun, on one or multiple machines with equal worker counts. Batch size is per GPU; LR scaling is explicit.

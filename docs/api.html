@@ -10,6 +10,7 @@
       <section aria-labelledby="core"><h2 id="core">Core orchestration</h2>
         <div class="table-wrap"><table><thead><tr><th>API</th><th>Signature or primary members</th><th>Purpose</th></tr></thead><tbody>
           <tr><td><code>DynamicConfig</code></td><td><code>(cls, **kwargs)</code>; <code>build</code>, <code>add</code>, <code>remove</code></td><td>Deferred object construction from mutable keyword configuration.</td></tr>
+          <tr><td><a href="training.html#queue"><code>Training.TrainingQueue</code></a></td><td><code>(runs_root="Runs")</code> · <code>add</code>, <code>register</code>, <code>jobs</code>, <code>history</code>, <code>move</code>, <code>update</code>, <code>remove</code>, <code>pause</code>, <code>resume</code>, <code>stop</code></td><td>Run Python training calls sequentially in fresh processes with persistent, editable scheduling.</td></tr>
           <tr><td><code>JimmyExperiment</code></td><td><code>(comments, dir_name=None)</code>; <code>start(checkpoint=None)</code>, <code>test(model, test_set)</code></td><td>Build components, prepare a run, start training, and run batch-level testing.</td></tr>
           <tr><td><code>JimmyTrainer</code></td><td><code>start()</code>, <code>evaluate(dataset, compute_avg=True, pm=None, tm=None)</code></td><td>Training loop, evaluation, logging, scheduling, and checkpoints.</td></tr>
         </tbody></table></div>

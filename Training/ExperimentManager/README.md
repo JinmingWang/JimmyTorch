@@ -1,5 +1,33 @@
 # Experiment Manager maintenance and recovery
 
+## Training queue
+
+On localhost, select **Training Queue** on the right edge of **Current Training**.
+The badge counts waiting jobs. Open the queue to manage pending calls, then
+select **Current Training** on the left to return to live metrics and controls
+for the running job. Select a finished experiment in the run tree to inspect
+its log or queue another call with similar settings.
+
+[Python quick start](../../docs/training.html#queue) · [Dashboard guide](../../docs/experiment-manager.html#queue)
+
+The worker owns scheduling independently of aiohttp. Each local, resolved
+`Runs` folder has its own `.queue/queue.sqlite`, `worker.log` and
+`<job-id>.log` files. Use a trusted folder with process locks. Keep the
+registered interpreter and code directory available. Jobs inherit the worker
+environment with recorded overrides for `CUDA_VISIBLE_DEVICES`,
+`CUDA_DEVICE_ORDER`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS`,
+`MKL_THREADING_LAYER` and `PYTHONPATH`. Job arguments and logs are stored
+locally in plain text.
+
+After a worker crash, inspect `TrainingQueue().history()`, the job log and
+experiment outputs. If the child survives, wait for it to exit. A lost worker
+leaves the uncertain attempt interrupted and pauses further launches.
+`resume()` or **Resume** starts pending work. It never repeats an interrupted
+job. Leave the lock files in place. After a reboot with pending work, use
+**Resume** to restart dispatch. A training function that fails before opening
+its logger has no run in the tree. Check its log through Python or the
+dashboard's launch error message.
+
 ## Run ownership
 
 A new execution registers a unique ID. The dashboard follows one execution at a time.

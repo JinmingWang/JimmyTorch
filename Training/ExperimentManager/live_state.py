@@ -86,6 +86,8 @@ class LiveState:
                 "run_name": payload.get("run_name"),
                 "run_dir": payload.get("run_dir"),
             }
+            if payload.get("queue_job_id"):
+                self.snapshot["run"]["queue_job_id"] = payload["queue_job_id"]
             node_map = {}
             for worker in payload.get("topology", []):
                 node_id = str(worker["node_id"])

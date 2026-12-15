@@ -49,6 +49,23 @@ JimmyTorch 通过少量明确的接口组织完整科研流程，而不是用庞
 
 点击 **Compare models**，可以按模型测量值、自定义指标或数值型超参数绘制散点图，每个点对应一次训练。详见[模型对比指南](docs/experiment-manager.html#comparison)。
 
+## 训练队列
+
+在项目根目录直接提交已有的训练函数。后台进程按顺序运行任务，每次都启动独立的 Python 解释器。提交脚本可以立即退出，关闭实验管理器也不会中断队列。
+
+```python
+from Training import TrainingQueue
+from main import train
+
+queue = TrainingQueue()
+queue.add(train, run_name="short", n_epochs=3)
+queue.add(train, run_name="full", n_epochs=10)
+```
+
+在实验管理器中，点击 **Current Training** 右侧的 **Training Queue** 即可展开队列，拖动排序、编辑或移除等待中的任务。只想把函数加入 **Add training** 列表时，使用 `TrainingQueue().register(train)`，无需启动训练。项目内嵌 JimmyTorch 时，从 `JimmyTorch.Training` 导入即可。
+
+[Python 队列用法](docs/training.html#queue) · [图形界面操作](docs/experiment-manager.html#queue)
+
 ## 快速开始
 
 ```bash
@@ -70,6 +87,7 @@ python main.py
 Datasets/                     批处理接口与数据预处理工具
 Models/                       模型基类、网络层、损失和注意力模块
 DiffusionModels/              DDPM、DDIM、Score-SDE 与 DPM-Solver++ 过程
+Training/TrainingQueue/       训练队列与后台执行
 Training/ExperimentManager/   本地记录、实时客户端、服务端与可视化界面
 JimmyExperiment.py            组件构建与实验生命周期
 JimmyTrainer.py               训练、评估、调度与检查点

@@ -1,53 +1,10 @@
 """Coordinate local run writers and deletion, even across monitor restarts."""
-from contextlib import contextmanager
-import hashlib
-import os
 from pathlib import Path
 import uuid
 
+from .._locks import RunBusy, exclusive_run, writer_active
 from . import storage
 from .constants import RUN_DB_FILENAME
-
-
-class RunBusy(RuntimeError):
-    pass
-
-
-def _lock_path(directory):
-    # A stable sibling survives deletion or archival of the entire run. Never unlink
-    # lock files, which could let concurrent openers lock two different inodes.
-    path = Path(directory).resolve()
-    key = hashlib.sha256(os.fsencode(os.path.normcase(str(path)))).hexdigest()
-    return path.parent / ".monitor-locks" / key
-
-
-@contextmanager
-def exclusive_run(directory):
-    path = _lock_path(directory)
-    path.parent.mkdir(exist_ok=True, parents=True)
-    with path.open("a+b") as file:
-        try:
-            if os.name == "nt":
-                import msvcrt
-                file.seek(0)
-                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as exc:
-            raise RunBusy(f"Run in use: {directory}") from exc
-        yield  # Closing the descriptor releases the lock, including on process exit.
-
-
-def writer_active(directory):
-    path = _lock_path(directory)
-    if not path.exists():
-        return False
-    try:
-        with exclusive_run(directory):
-            return False
-    except (RunBusy, OSError):
-        return True
 
 
 def legacy_active(meta):

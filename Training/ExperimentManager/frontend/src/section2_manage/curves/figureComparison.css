@@ -28,7 +28,6 @@
 .sync-grid article { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
 .sync-content article { min-width: 0; padding: .65rem; background: var(--bg-1); border-radius: 8px; border: 1px solid var(--border); }
 .sync-caption { display: flex; gap: .5rem; align-items: center; font-size: .78rem; padding: .2rem 0 .55rem; }
-.sync-caption i { width: 10px; height: 10px; flex: none; border-radius: 50%; }
 .sync-caption span { flex: 1; overflow-wrap: anywhere; }
 .sync-caption b { font-family: var(--font-mono); font-size: .73rem; color: var(--text-dim); }
 .sync-image { position: relative; display: grid; place-items: center; background: var(--bg-2); overflow: hidden; }

@@ -3,6 +3,7 @@ import { figuresFor, useRevision } from "../../state/runData";
 import { useEffect, useState } from "react";
 import type { RunNode } from "../../api/rest";
 import { figureBlobUrl } from "../../api/rest";
+import { FigureMarker } from "../RunMarker";
 
 interface Props {
   tag: string;
@@ -27,7 +28,7 @@ export function FigurePopup({ tag, node, onClose }: Props) {
     <div className="fullscreen-overlay" onClick={onClose}>
       <div className="fullscreen-inner figure-popup" onClick={(e) => e.stopPropagation()}>
         <div className="figure-popup-header">
-          <span>{tag} — {node.dataset} / {node.model} / {node.run_name}</span>
+          <span>{tag} — <FigureMarker node={node} /> {node.dataset} / {node.model} / {node.run_name}</span>
           <button type="button" className="curve-btn" onClick={onClose}>Close</button>
         </div>
         <div className="figure-popup-body">

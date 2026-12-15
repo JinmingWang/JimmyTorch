@@ -2,7 +2,8 @@ import { figuresFor, useRevision } from "../../state/runData";
 import { useEffect, useState } from "react";
 import type { RunNode } from "../../api/rest";
 import { figureBlobUrl } from "../../api/rest";
-import { effectiveColor, keyOf } from "../../state/uiStore";
+import { keyOf } from "../../state/uiStore";
+import { FigureMarker } from "../RunMarker";
 
 interface Props {
   tag: string;
@@ -26,7 +27,7 @@ export function FigureCard({ tag, node, onFullscreen }: Props) {
       <div className="figure-card-header">
         <span className="figure-card-title">{tag}</span>
         <span className="figure-card-sub">
-          <span className="figure-card-swatch" style={{ background: effectiveColor(node) }} />
+          <FigureMarker node={node} />
           {node.model}/{node.run_name}
         </span>
       </div>

@@ -11,6 +11,7 @@
         <p>Install <code>aiohttp</code> in the environment that hosts the dashboard, then start the service.</p>
         <pre><code>python -m pip install aiohttp
 python -m Training.ExperimentManager</code></pre>
+        <p>For a source checkout, build the dashboard once and rebuild after frontend updates. From <code>Training/ExperimentManager/frontend</code>, run <code>npm ci</code> and <code>npm run build</code>. Restart the service after backend changes.</p>
         <p>The default host is <code>127.0.0.1</code>, the starting port is <code>9000</code>, and the default run root is <code>./Runs</code> relative to the command's working directory.</p>
         <pre><code>python -m Training.ExperimentManager \
   --runs-root /path/to/project/Runs \
@@ -31,18 +32,38 @@ python -m Training.ExperimentManager</code></pre>
       <section class="section" aria-labelledby="live"><h2 id="live">Current training</h2>
         <p>The dashboard screenshots use example runs and simulated telemetry. Select any image to see it at full size.</p>
         <figure class="guide-figure">
-          <a href="assets/images/experiment-manager/progress.webp"><img src="assets/images/experiment-manager/progress.webp" width="1524" height="612" loading="lazy" alt="Current Training shows 1,260 of 3,000 steps overall and 60 of 300 steps in epoch 5."></a>
-          <figcaption>The run is 42% complete. The second bar starts over each epoch, so it reads 20%. Throughput below the bars shows training iterations per second.</figcaption>
+          <a href="assets/images/experiment-manager/progress.webp"><img src="assets/images/experiment-manager/progress.webp" width="2064" height="955" loading="lazy" alt="Current Training shows 20,156 of 59,080 steps overall and 955 of 1,477 steps in epoch 14. Elapsed and remaining time share one card. GPU readings span the panel beneath the metrics."></a>
+          <figcaption>The run is 34.12% complete. The second bar starts over each epoch, so it reads 64.66% for epoch 14. Throughput below the bars shows training iterations per second.</figcaption>
         </figure>
         <h3>Change the learning rate</h3>
         <div class="guide-detail">
           <figure class="guide-figure">
-            <a href="assets/images/experiment-manager/learning-rate.webp"><img src="assets/images/experiment-manager/learning-rate.webp" width="520" height="282" loading="lazy" alt="Learning Rate panel with Applied and Pending values above the input and Apply button."></a>
-            <figcaption>The run is using 0.001. The requested rate of 0.0005 is still pending.</figcaption>
+            <a href="assets/images/experiment-manager/learning-rate.webp"><img src="assets/images/experiment-manager/learning-rate.webp" width="737" height="198" loading="lazy" alt="The Learning Rate card shows the applied rate and its history on the left, with the pending rate and Apply button on the right."></a>
+            <figcaption>The run is using 0.0002925. The requested rate of 0.0002 is still pending.</figcaption>
           </figure>
           <div><p>Enter a positive finite value and choose <strong>Apply</strong>. The client polls for the request and updates the optimizer’s first parameter group just before the next training batch.</p>
           <p>Watch <strong>Applied</strong> for confirmation. The scheduler may change the rate again on its usual epoch cadence.</p></div>
         </div>
+      </section>
+
+      <section class="section" aria-labelledby="queue"><h2 id="queue">Training queue</h2>
+        <p>The dashboard opens with <strong>Current Training</strong> expanded. On localhost, select <strong>Training Queue</strong> on the right to slide the waiting list into view. The badge counts only waiting jobs. Select <strong>Current Training</strong> on the left to return to the live controls.</p>
+        <p>In your project environment, <a href="training.html#queue">submit a Python call</a> or register a training function once to make it available in <strong>Add training</strong>.</p>
+        <pre><code>from Training import TrainingQueue
+from main import train
+
+TrainingQueue().register(train)</code></pre>
+        <figure class="guide-figure">
+          <a href="assets/images/experiment-manager/training-queue.webp"><img src="assets/images/experiment-manager/training-queue.webp" width="1376" height="637" loading="lazy" alt="Training Queue is expanded with 15 waiting jobs. The first three are s64, l128 and m128. Current Training is collapsed on the left."></a>
+          <figcaption>The queue stays the same height as Current Training. Scroll through waiting jobs while Pause and Add training stay in view. To run l128 next, use its up arrow or drag it above s64.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>Add training</strong> uses the registered function's parameters. Fill in the required fields and expand optional parameters to override defaults. Use <strong>Duplicate</strong> to start from earlier settings and give the new run a fresh name.</li>
+          <li><strong>Pause</strong> holds future launches. In <strong>Current Training</strong>, use <strong>Log</strong> to inspect output or <strong>Stop</strong> to interrupt a queue job and pause future launches. A direct training run cannot be stopped here.</li>
+          <li>In <strong>Current Training</strong>, <strong>View run</strong> opens the linked experiment. A job can still be profiling after the training panel reports completion. The next launch waits for process exit. Jobs leave the waiting list when they start. Select their experiment in the run tree to open <strong>Training log</strong> or <strong>Queue similar</strong>. The log viewer shows the last 64 KiB.</li>
+          <li>Changes from Python and other tabs appear automatically. If the queue changes during an edit, review the current job before retrying. The worker continues when the dashboard closes.</li>
+        </ul>
+        <p>After a worker crash, a surviving training process continues to hold its lock. Wait until it exits. Review interrupted attempts and use <strong>Resume</strong> to continue pending work. Failed and interrupted jobs are never retried automatically.</p>
       </section>
 
       <section class="section" aria-labelledby="history"><h2 id="history">Experiment management</h2>
@@ -52,7 +73,7 @@ python -m Training.ExperimentManager</code></pre>
             <a href="assets/images/experiment-manager/run-tree.webp"><img src="assets/images/experiment-manager/run-tree.webp" width="520" height="384" loading="lazy" alt="MNIST run tree with baseline and lower-rate checked and the baseline row highlighted."></a>
             <figcaption>Two runs contribute curves. The highlighted row opens the summary for <strong>baseline</strong>.</figcaption>
           </figure>
-          <div><p>Expand a dataset and model, then check the runs you want to plot. The dot beside each name sets its curve color. Use the star to mark a run or the filter to find it again.</p>
+          <div><p>Expand a dataset and model, then check the runs you want to plot. Select the marker beside a run to change its color or shape. Use the star to mark a run or the filter to find it again.</p>
           <p>Click a run’s name to inspect its comments, hyperparameters, status, timestamps, and run directory. Choose <strong>Architecture</strong> in the summary to explore its module diagram when a model description is available.</p></div>
         </div>
         <h3>Read the curves</h3>
@@ -60,7 +81,7 @@ python -m Training.ExperimentManager</code></pre>
           <a href="assets/images/experiment-manager/curves.webp"><img src="assets/images/experiment-manager/curves.webp" width="1312" height="972" loading="lazy" alt="Expanded Eval/Main chart with two evaluation-loss curves and a table matching each color to its run."></a>
           <figcaption>Follow a run’s color from the tree to its curve. Move the pointer across the plot to read both values in the <strong>Cursor</strong> column at the same step.</figcaption>
         </figure>
-        <p>Use the gear to adjust curve settings or the diagonal arrow to expand the chart. The <strong>Figures</strong> section below the curves displays matplotlib figures saved by the checked runs.</p>
+        <p>Use the gear to adjust curve settings or the diagonal arrow to expand the chart. The <strong>Figures</strong> section shows thumbnails of the checked runs’ saved Matplotlib figures. Select a thumbnail to open the full view. Figure cards and the comparison viewer use the same colored markers as the run tree and curve legends.</p>
         <p>The service also watches the run directory and broadcasts tree changes to connected browsers. Older folders without a SQLite record are scanned as legacy runs with a reduced metadata surface.</p>
       </section>
 
@@ -114,6 +135,7 @@ profile = {
       <section class="section" aria-labelledby="persistence"><h2 id="persistence">Persistence layout</h2>
         <div class="table-wrap"><table><thead><tr><th>File</th><th>Scope</th><th>Contents</th></tr></thead><tbody>
           <tr><td><code>Runs/.../&lt;run&gt;/status_and_log.sqlite</code></td><td>One experiment</td><td>Metadata, status, sampled scalar series, and PNG figure blobs.</td></tr>
+          <tr><td><code>Runs/.queue/</code></td><td>Local queue</td><td>Job records and registered functions in <code>queue.sqlite</code>, worker locks and one output log per launched job.</td></tr>
           <tr><td><code>Runs/Experiment_GUI_Status.sqlite</code></td><td>Dashboard</td><td>Theme and cross-run UI settings such as selections, curve configuration, collapsed panels, and notes.</td></tr>
           <tr><td><code>model_arch.txt</code></td><td>One experiment</td><td>Readable model representation and legacy fallback for the architecture view.</td></tr>
           <tr><td><code>comments.txt</code></td><td>One experiment</td><td>Readable comments and legacy fallback alongside SQLite metadata.</td></tr>

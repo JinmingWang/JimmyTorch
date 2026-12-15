@@ -1,3 +1,4 @@
+import { RunActions } from "../../queue/RunActions";
 import { attempt } from "../../state/saves";
 import { summaryFor, useRevision } from "../../state/runData";
 import { useEffect, useState } from "react";
@@ -100,6 +101,7 @@ function Details({selectedKey}: {selectedKey: string}) {
         >
           🗑 Delete
         </button>
+        {summary.meta.queue_job_id && <RunActions key={summary.meta.queue_job_id} id={summary.meta.queue_job_id} />}
       </div>
 
       <div className="summary-section">

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Sparkline } from "./Sparkline";
 import type { Sample } from "../state/telemetry";
 import type { GpuStats, NodeStats, Progress, SystemStats } from "../api/types";
@@ -8,12 +9,11 @@ interface Props {
   system: SystemStats;
   nodes?: NodeStats[];
   samples?: Sample[];
+  children?: ReactNode;
 }
 
-export function MetricCards({ progress, system, nodes, samples }: Props) {
+export function MetricCards({ progress, system, nodes, samples, children }: Props) {
   const cards = [
-    { title: "Elapsed", value: formatDuration(progress.elapsed), accent: "cyan" },
-    { title: "Remaining", value: formatDuration(progress.remaining), accent: "yellow" },
     { title: "Throughput", value: formatRate(progress.rate), accent: "lime", metric: "rate", format: formatRate },
     {
       title: nodes?.length ? "Primary CPU Memory" : "CPU Memory",
@@ -27,13 +27,24 @@ export function MetricCards({ progress, system, nodes, samples }: Props) {
   return (
     <div className="resource-metrics">
       <div className="metric-grid">
+        <div className="metric-card time-card accent-yellow">
+          <div>
+            <div className="metric-title">Elapsed</div>
+            <div className="metric-value">{formatDuration(progress.elapsed)}</div>
+          </div>
+          <div>
+            <div className="metric-title">Remaining</div>
+            <div className="metric-value">{formatDuration(progress.remaining)}</div>
+          </div>
+        </div>
         {cards.map((card) => (
           <div key={card.title} className={`metric-card accent-${card.accent}`}>
             <div className="metric-title">{card.title}</div>
             <div className="metric-value">{card.value}</div>
-            {card.metric && <Sparkline samples={samples} metric={card.metric} format={card.format} />}
+            <Sparkline samples={samples} metric={card.metric} format={card.format} />
           </div>
         ))}
+        {children}
       </div>
       {nodes?.length ? <div className="node-resources">
         {nodes.map((node) => <section className="node-card" key={node.node_id}>

@@ -5,6 +5,7 @@ Use this as a name index, then inspect the named source before changing behavior
 ## Core
 
 - `DynamicConfig`: `build`, `add`, `remove`
+- `Training.TrainingQueue`: `register`, `add`, `jobs`, `history`, `move`, `update`, `remove`, `pause`, `resume`, `stop`
 - `JimmyExperiment`: `start`, `test`
 - `JimmyTrainer`: `start`, `evaluate`
 - `JimmyDataset`: `n_batches`, iteration, batch `__getitem__`

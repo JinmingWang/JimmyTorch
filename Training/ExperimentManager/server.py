@@ -22,6 +22,7 @@ from .constants import DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT
 from .global_settings import GlobalSettings
 from .live_state import LiveState
 from .run_routes import add_run_routes
+from .queue_routes import add_queue_routes
 from .watcher import TreeWatcher
 
 log = logging.getLogger("experiment_manager.server")
@@ -256,6 +257,7 @@ def build_app(runs_root: Optional[Path] = None) -> web.Application:
     app.router.add_post("/api/learning-rate", handle_post_lr_request)
 
     add_run_routes(app)
+    add_queue_routes(app)
 
     # global settings
     app.router.add_get("/api/global_settings", handle_get_global_settings)

@@ -5,21 +5,19 @@ import pandas as pd
 import os
 
 
-def train():
+def train(run_name: str = "sample_cnn_baseline", *, n_epochs: int = 10,
+          comments: str = "Training SampleCNN on MNIST"):
     """
     Train the SampleCNN model on MNIST dataset.
     Returns the trainer object.
     """
     # Create experiment with custom directory name
-    experiment = JimmyExperiment(
-        comments="Training SampleCNN on MNIST",
-        dir_name="sample_cnn_baseline"
-    )
+    experiment = JimmyExperiment(comments=comments, dir_name=run_name)
     
     # Configure experiment
     experiment.model_cfg.cls = SampleCNN
     experiment.dataset_cfg.set_name = "train"
-    experiment.constants["n_epochs"] = 10
+    experiment.constants["n_epochs"] = n_epochs
     experiment.constants["eval_interval"] = 1
     experiment.constants["early_stop_lr"] = 1e-6
     

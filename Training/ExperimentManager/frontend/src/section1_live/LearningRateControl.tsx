@@ -37,33 +37,34 @@ export function LearningRateControl({ learningRate, samples, runId }: Props) {
   }
 
   return (
-    <div className="lr-panel">
-      <div className="lr-panel-header">Learning Rate</div>
-      <div className="lr-values">
-        <div>
-          <div className="lr-values-label">Applied</div>
-          <div className="lr-values-value">{formatLR(learningRate.applied)}</div>
+    <div className="metric-card lr-panel accent-coral">
+      <div>
+        <div className="metric-title">Learning Rate</div>
+        <div className="metric-value">
+          <span className="lr-values-value">{formatLR(learningRate.applied)}</span>
+          <small>Applied</small>
         </div>
-        <div>
-          <div className="lr-values-label">Pending</div>
-          <div className="lr-values-value">{formatLR(learningRate.pending)}</div>
-        </div>
+        <Sparkline samples={samples} metric="lr" format={formatLR} />
       </div>
-      <Sparkline samples={samples} metric="lr" format={formatLR} />
       <form className="lr-form" onSubmit={submit}>
-        <input
-          type="text"
-          inputMode="decimal"
-          placeholder="e.g. 5e-5"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          disabled={busy}
-        />
-        <button type="submit" disabled={!runId || busy || text === ""} title={runId ? undefined : "Requires a connected trainer with an execution ID"}>
-          Apply
-        </button>
+        <div className="metric-title">Pending</div>
+        <div className="metric-value lr-values-value">{formatLR(learningRate.pending)}</div>
+        <div className="lr-controls">
+          <input
+            type="text"
+            aria-label="New learning rate"
+            inputMode="decimal"
+            placeholder="e.g. 5e-5"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            disabled={busy}
+          />
+          <button type="submit" disabled={!runId || busy || text === ""} title={runId ? undefined : "Requires a connected trainer with an execution ID"}>
+            Apply
+          </button>
+        </div>
+        {error && <div className="lr-error" role="alert">{error}</div>}
       </form>
-      {error && <div className="lr-error">{error}</div>}
     </div>
   );
 }
