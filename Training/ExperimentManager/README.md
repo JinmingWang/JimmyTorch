@@ -9,7 +9,11 @@ for the running job. Select a finished experiment in the run tree to inspect
 its log or queue another call with similar settings.
 
 Start the server in the trusted project root with the project's interpreter.
-**Add training** scans the `.py` files directly in that directory without
+**Add training** opens the [six-column Experiment editor](../../docs/training.html#experiment-editor)
+when a compatible project configuration is available. The worker constructs
+the project experiment and calls `start()`. The test configuration is recorded
+separately. Use **train()** for custom setup or evaluation. This option scans
+the `.py` files directly in that directory without
 importing them. The working directory selects the code, while `--runs-root`
 selects the shared queue and records. Reopen the form to refresh signatures.
 See the [entry point format](../../docs/training.html#train-entry) and

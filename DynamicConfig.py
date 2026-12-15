@@ -18,16 +18,16 @@ class DynamicConfig:
         for k, v in kwargs.items():
             setattr(self, k, v)
 
-    def build(self):
-        """
-        Build an instance of the class with the current arguments.
-        :return: An instance of the class with the current arguments.
-        """
-        kwargs = {
+    def arguments(self):
+        """Return the keyword arguments without constructing the object."""
+        return {
             k: v for k, v in self.__dict__.items()
             if not k.startswith('_') and k != "cls"
         }
-        return self.cls(**kwargs)
+
+    def build(self):
+        """Build an instance of the configured class."""
+        return self.cls(**self.arguments())
 
     def add(self, **kwargs):
         for k, v in kwargs.items():

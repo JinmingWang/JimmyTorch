@@ -10,6 +10,7 @@ import sys
 
 
 FILE_ENTRY = "file-"
+EXPERIMENT_ENTRY = "experiment-"
 
 
 def pack(value):
@@ -102,12 +103,16 @@ def specification(name, function, source, root, cwd, fields):
             "MKL_THREADING_LAYER", "PYTHONPATH")}
     spec = dict(module=name, function=function, source=str(source), root=str(root),
                 cwd=str(cwd), python=sys.executable, fields=fields, env=env)
-    spec["id"] = hashlib.sha256(dumps(spec).encode()).hexdigest()[:24]
+    spec["id"] = fingerprint(spec)
     return spec
 
 
+def fingerprint(spec):
+    return hashlib.sha256(dumps(spec).encode()).hexdigest()[:24]
+
+
 def public_entry(spec):
-    return {k: spec[k] for k in ("id", "module", "function", "fields", "cwd")}
+    return {k: spec[k] for k in ("id", "module", "function", "fields", "cwd", "experiment") if k in spec}
 
 
 def _restore(value, template):
@@ -123,6 +128,9 @@ def _restore(value, template):
 
 
 def bind(spec, changes, previous=None, *, browser=False):
+    if "experiment" in spec:
+        from .experiment import bind_experiment
+        return bind_experiment(spec, changes, previous)
     fields = {p["name"]: p for p in spec["fields"]}
     if not isinstance(changes, dict) or changes.keys() - fields.keys():
         raise ValueError("Use only the parameters registered for this training function")
@@ -147,6 +155,8 @@ def bind(spec, changes, previous=None, *, browser=False):
         if kind in types and (not isinstance(value, types[kind]) or
                               (kind in ("int", "float") and isinstance(value, bool))):
             raise ValueError(f"Expected {kind} for {key}")
+        if "choices" in p and value not in p["choices"]:
+            raise ValueError(f"Choose a listed value for {key}")
         if browser and key in ("run_name", "dir_name") and (
                 not isinstance(value, str) or not value.strip() or value in (".", "..")
                 or any(char in value for char in ("/", "\\", "\0"))):

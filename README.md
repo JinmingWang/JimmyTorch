@@ -51,6 +51,8 @@ Use **Compare models** to plot one point per run against measurements, custom me
 
 ## Training queue
 
+Open **Training Queue → Add training → Experiment** to queue a run without writing a launcher. Choose the optimizer, model and training, validation and test datasets in six columns alongside the run details and constants. The editor starts with constructor defaults, applies the project's configuration, then saves your edits. The worker calls `Experiment.start()`. [Experiment setup](docs/training.html#experiment-editor)
+
 Submit ordinary Python training calls from the project root. One background worker runs them in order, each in a fresh interpreter. The submitting script can exit and the dashboard can be offline.
 
 ```python
@@ -62,7 +64,7 @@ queue.add(train, run_name="short", n_epochs=3)
 queue.add(train, run_name="full", n_epochs=10)
 ```
 
-Start Experiment Manager from the project root. **Training Queue → Add training** scans every top-level `.py` file for a function like [main.train](main.py). No filename prefix or registration is required. Reopen the form to pick up changes.
+For custom launch logic, choose **train()**. Experiment Manager scans every top-level `.py` file in its launch directory for a function like [main.train](main.py). No filename prefix or registration is required. Reopen the form to pick up changes.
 
 Use one undecorated, synchronous top-level `def train(run_name: str, *, comments: str, epochs=10)` per file. Declare each parameter by name and allow keyword calls. Parameters without defaults are required. Use literal defaults or constants defined above the function. Guard direct launches with `if __name__ == "__main__":`.
 

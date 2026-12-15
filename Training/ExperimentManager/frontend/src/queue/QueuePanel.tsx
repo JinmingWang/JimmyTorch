@@ -5,6 +5,15 @@ import { JobEditor, type Editor } from "./JobEditor";
 import "./queue.css";
 
 function summary(job: Job, entry?: Entry) {
+  if (entry?.experiment) {
+    const { optimizer_cfg, constants, train_set_cfg } = job.kwargs as {
+      optimizer_cfg: { cls: string; args: { lr?: number } };
+      constants: { n_epochs?: number }; train_set_cfg: { args: { batch_size?: number } };
+    };
+    return [optimizer_cfg.cls.split(".").pop(), optimizer_cfg.args.lr != null && "lr=" + optimizer_cfg.args.lr,
+      constants.n_epochs && constants.n_epochs + " epochs", train_set_cfg.args.batch_size &&
+      "batch=" + train_set_cfg.args.batch_size].filter(Boolean).join("  ·  ");
+  }
   const fields = entry?.fields ?? [];
   const pairs = fields.filter(f => !["run_name", "dir_name", "comments"].includes(f.name));
   const changes = pairs.filter(f => JSON.stringify(job.kwargs[f.name]) !== JSON.stringify(f.default));
@@ -37,9 +46,11 @@ export function QueuePanel() {
 
   function row(job: Job, index: number) {
     const name = jobTitle(job);
-    const parameters = summary(job, findEntry(data, job.entry));
+    const entry = findEntry(data, job.entry);
+    const parameters = summary(job, entry);
     const target = drag?.over === index && drag.id !== job.id;
-    const model = job.function.replace(/^main_/, "").replace(/\.train$/, "");
+    const model = entry?.experiment ? (job.kwargs.model_cfg as { cls: string }).cls.split(".").pop()
+      : job.function.replace(/^main_/, "").replace(/\.train$/, "");
     return <div className={"queue-row " + job.status + (target ? " drop" : "")} key={job.id}
       onDragOver={e => {
         if (drag) {

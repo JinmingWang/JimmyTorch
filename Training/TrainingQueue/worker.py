@@ -59,7 +59,13 @@ def _execute(folder, job):
             module = importlib.import_module(spec["module"])
         if Path(module.__file__).resolve() != Path(spec["source"]):
             raise ImportError(f"Expected {spec['source']}, found {module.__file__}")
-        getattr(module, spec["function"])(**loads(row["kwargs"]))
+        target = getattr(module, spec["function"])
+        args = loads(row["kwargs"])
+        if "experiment" in spec:
+            from .experiment import start
+            start(target, spec, args)
+        else:
+            target(**args)
 
 
 def _stopping(folder, job):

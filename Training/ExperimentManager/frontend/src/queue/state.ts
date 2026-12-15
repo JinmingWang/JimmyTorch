@@ -4,10 +4,15 @@ import type { RunKey } from "../state/runTree";
 
 export interface Field {
   name: string;
-  kind: "str" | "int" | "float" | "bool" | "path" | "tuple" | "json" | "auto";
+  kind: "str" | "int" | "float" | "bool" | "path" | "tuple" | "json" | "auto" | "code";
   default: unknown;
   nullable: boolean;
   required: boolean;
+  choices?: (string | boolean | number)[];
+}
+export interface ExperimentLayout {
+  constants: Field[];
+  groups: Record<string, { selected: string; choices: Record<string, Field[]> }>;
 }
 export interface Entry {
   id: string;
@@ -15,6 +20,7 @@ export interface Entry {
   function: string;
   cwd: string;
   fields: Field[];
+  experiment?: ExperimentLayout;
 }
 export interface Job {
   id: string;
@@ -33,6 +39,7 @@ interface Snapshot {
   jobs: Job[];
   failure: { id: string; error: string } | null;
   entries: Entry[];
+  experiment?: Entry;
   saved_entries?: Entry[];
   revision: number;
   paused: boolean;
@@ -74,6 +81,7 @@ async function sync(change?: object) {
 export const refreshQueue = () => sync();
 
 export function findEntry(data: Snapshot | undefined, id?: string) {
+  if (data?.experiment?.id === id) return data?.experiment;
   return data?.entries.find(e => e.id === id) ?? data?.saved_entries?.find(e => e.id === id);
 }
 

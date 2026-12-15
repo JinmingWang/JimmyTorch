@@ -13,7 +13,8 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
-from ..TrainingQueue import TrainingQueue, Conflict, calls
+from .constants import DEFAULT_SERVER_PORT
+from ..TrainingQueue import TrainingQueue, Conflict, calls, catalog
 from ..TrainingQueue.discovery import discover
 from ..TrainingQueue.storage import reconcile, transaction
 
@@ -36,17 +37,33 @@ def _json(data):
                              headers={"Cache-Control": "no-store"})
 
 
+def _discover(project):
+    found = discover(project)
+    try:
+        spec = catalog.describe(project, DEFAULT_SERVER_PORT)
+        if spec:
+            found[spec["id"]] = spec
+    except (OSError, SyntaxError, ValueError, TypeError, RecursionError, OverflowError):
+        logging.getLogger(__name__).warning("Cannot read Experiment configuration in %s", project)
+    return found
+
+
 def _snapshot(queue, found):
     data = queue._snapshot()
     # Keep the original parameter forms for editing and duplicating saved calls.
     # For a new job prefer the current file over an older registration in that directory.
-    available = {(e["cwd"], e["module"], e["function"]): calls.public_entry(e) for e in found.values()}
+    available = {}
+    for spec in found.values():
+        if "experiment" in spec:
+            data["experiment"] = calls.public_entry(spec)
+        else:
+            available[(spec["cwd"], spec["module"], spec["function"])] = calls.public_entry(spec)
     saved = []
     for entry in data["entries"]:
         key = (entry["cwd"], entry["module"], entry["function"])
         if entry["id"] in found:
             continue
-        if entry["id"].startswith(calls.FILE_ENTRY) or key in available:
+        if entry["id"].startswith((calls.FILE_ENTRY, calls.EXPERIMENT_ENTRY)) or key in available:
             saved.append(entry)
         else:
             available[key] = entry
@@ -81,11 +98,11 @@ def _apply(queue, payload, project):
         raise ValueError("Invalid queue operation or fields")
     if any(not isinstance(payload[key], str) for key in ("job", "entry") if key in payload):
         raise ValueError("Invalid queue ID")
-    found = discover(project)
-    if action == "add" and payload["entry"].startswith(calls.FILE_ENTRY):
+    found = _discover(project)
+    if action == "add" and payload["entry"].startswith((calls.FILE_ENTRY, calls.EXPERIMENT_ENTRY)):
         spec = found.get(payload["entry"])
         if not spec:
-            raise Conflict("Training function changed or disappeared. Reopen Add training.")
+            raise Conflict("Training definition changed or disappeared. Reopen Add training.")
         payload["spec"] = spec
     queue._change(action, expected=revision, **payload)
     return _snapshot(queue, found)
@@ -114,7 +131,7 @@ def add_queue_routes(app):
 
     async def read(request):
         _local(request)
-        return await asyncio.to_thread(lambda: _snapshot(queue(), discover(project)))
+        return await asyncio.to_thread(lambda: _snapshot(queue(), _discover(project)))
 
     async def change(request):
         _local(request)

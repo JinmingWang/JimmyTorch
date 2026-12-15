@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { changeQueue, findEntry, jobTitle, useQueue, type Entry, type Field, type Job } from "./state";
 import { request } from "../api/request";
+import { display, parse } from "./fields";
+import { ExperimentForm } from "./ExperimentForm";
 
-export function Dialog({ title, project, close, children }: {
-  title: string; project?: string; close(): void; children: ReactNode;
+export function Dialog({ title, project, controls, close, children }: {
+  title: string; project?: string; controls?: ReactNode; close(): void; children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -14,6 +16,7 @@ export function Dialog({ title, project, close, children }: {
   return <dialog className="queue-dialog" ref={ref} onCancel={close} aria-label={title}>
     <div className="queue-heading">
       <h3>{title}</h3>
+      {controls}
       {project && <span className="queue-project" title={project}>{project}</span>}
       <button type="button" aria-label="Close" onClick={close}>×</button>
     </div>
@@ -41,30 +44,6 @@ export function LogViewer({ job, close }: { job: Job; close(): void }) {
   </Dialog>;
 }
 
-function display(value: unknown): string {
-  if (value == null) return "";
-  return typeof value === "object" ? JSON.stringify(value) : String(value);
-}
-
-function parse(field: Field, text: string) {
-  if (field.nullable && text === "") return null;
-  if (field.kind === "bool") return text === "true";
-  if (field.kind === "int" || field.kind === "float") {
-    const n = Number(text);
-    if (!text.trim() || !Number.isFinite(n) || (field.kind === "int" && !Number.isSafeInteger(n))) {
-      throw new Error("Check the number for " + field.name);
-    }
-    return n;
-  }
-  if (field.kind === "json" || field.kind === "tuple" || field.kind === "auto") {
-    if (field.kind === "auto" && ["run_name", "dir_name", "comments"].includes(field.name)) return text;
-    try { return JSON.parse(text); } catch {
-      if (field.kind !== "auto") throw new Error("Use valid JSON for " + field.name);
-    }
-  }
-  return text;
-}
-
 export type Editor = { action: "add" | "duplicate" | "update"; job?: Job };
 
 export function JobEditor({ editor, close }: { editor: Editor; close(): void }) {
@@ -74,16 +53,20 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const entry = job ? findEntry(data, job.entry) : data?.entries.find(e => e.id === entryId);
+  const [useFunction, setUseFunction] = useState(false);
+  const [original] = useState(data?.experiment);
+  const experiment = job ? (entry?.experiment ? entry : undefined) : useFunction ? undefined : original;
+  const changed = !job && !!experiment && experiment.id !== data?.experiment?.id;
   const projects = new Set(data?.entries.map(e => e.cwd));
   const title = { add: "Add training", duplicate: "Duplicate training", update: "Edit training" }[action];
   const latest = data?.jobs.find(j => j.id === job?.id);
   const stale = (action === "update" && latest?.status !== "pending") ||
     (latest && job && JSON.stringify(latest.kwargs) !== JSON.stringify(job.kwargs));
 
-  async function save(entry: Entry) {
+  async function save(entry: Entry, config?: Record<string, unknown>) {
     setError("");
     try {
-      const kwargs = Object.fromEntries(entry.fields
+      const kwargs = config ?? Object.fromEntries(entry.fields
         .filter(f => (!job && f.required) || Object.hasOwn(draft, f.name))
         .map(f => [f.name, parse(f, draft[f.name] ?? "")]));
       const source = job ? { job: job.id } : { entry: entry.id };
@@ -114,8 +97,31 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
     </label>;
   }
 
-  return <Dialog title={title} project={entry?.cwd} close={close}>
-    {!entry ? <div className="queue-empty">
+  const controls = !job && original && !!data?.entries.length &&
+    <div className="queue-mode" role="group" aria-label="Training entry">
+      <button type="button" aria-pressed={!useFunction} onClick={() => { setUseFunction(false); setError(""); }}>
+        Experiment
+      </button>
+      <button type="button" aria-pressed={useFunction} onClick={() => { setUseFunction(true); setError(""); }}>
+        train()
+      </button>
+    </div>;
+
+  const footer = <>
+    {changed && <p role="alert">Experiment settings changed. Reopen Add training to review the defaults.</p>}
+    {stale && <p role="alert">This job changed or started. Close this form and review the latest job before editing.</p>}
+    {error && <p role="alert">{error}</p>}
+    <div className="queue-footer"><small>{action === "update" ? "Keeps its current position" :
+      data?.paused ? "Queue is paused" : "Starts automatically when available"}</small>
+      <button type="submit" className="q-primary" disabled={busy || stale || changed}>
+        {action === "update" ? "Save changes" : "Add to queue"}
+      </button>
+    </div>
+  </>;
+
+  return <Dialog title={title} project={(experiment ?? entry)?.cwd} controls={controls} close={close}>
+    {experiment ? <ExperimentForm entry={experiment} job={job} submit={values => save(experiment, values)}
+      onError={setError}>{footer}</ExperimentForm> : !entry ? <div className="queue-empty">
       {entryId ? <div role="alert">{error || "Training function changed. Reopen the form to refresh."}</div> : <>
         Define a top-level <code>train</code> in a Python file in the project root, then reopen Add training.
         <pre>{"def train(run_name: str, *, comments: str, epochs=10):\n    ..."}</pre>
@@ -138,12 +144,7 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
       {!!more.length && <details key={entry.id}><summary>Optional parameters ({more.length})</summary>
         <div className="queue-fields">{more.map(input)}</div>
       </details>}
-      {stale && <p role="alert">This job changed or started. Close this form and review the latest job before editing.</p>}
-      {error && <p role="alert">{error}</p>}
-      <div className="queue-footer"><small>{action === "update" ? "Keeps its current position" :
-        data?.paused ? "Queue is paused" : "Starts automatically when available"}</small>
-        <button type="submit" className="q-primary" disabled={busy || stale}>{action === "update" ? "Save changes" : "Add to queue"}</button>
-      </div>
+      {footer}
     </form>}
   </Dialog>;
 }

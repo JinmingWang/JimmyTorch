@@ -39,6 +39,13 @@ class JimmyExperiment:
                                         drop_last=False,
                                         shuffle=True)
 
+        # Optional independent overrides. Existing scripts can keep using
+        # dataset_cfg and the optimizer arguments on model_cfg.
+        self.optimizer_cfg = None
+        self.train_set_cfg = None
+        self.eval_set_cfg = None
+        self.test_set_cfg = None
+
         # The default hyperparameters for the experiment.
         self.lr_scheduler_cfg = DynamicConfig(torch.optim.lr_scheduler.ReduceLROnPlateau,
                                             mode='min',
@@ -81,11 +88,16 @@ class JimmyExperiment:
         """
         rprint(f"[#00ff00]--- Start Experiment \"{self.comments}\" ---[/#00ff00]")
 
-        self.dataset_cfg.set_name = "train"
-        train_set = self.dataset_cfg.build()
-        self.dataset_cfg.set_name = "eval"
-        eval_set = self.dataset_cfg.build()
+        if self.train_set_cfg is None:
+            self.dataset_cfg.set_name = "train"
+        train_set = (self.train_set_cfg or self.dataset_cfg).build()
+        if self.eval_set_cfg is None:
+            self.dataset_cfg.set_name = "eval"
+        eval_set = (self.eval_set_cfg or self.dataset_cfg).build()
 
+        if self.optimizer_cfg is not None:
+            self.model_cfg.optimizer_cls = self.optimizer_cfg.cls
+            self.model_cfg.optimizer_args = self.optimizer_cfg.arguments()
         model = self.model_cfg.build().to(DEVICE)
 
         if self.run_mode == "resume" and checkpoint is None:
@@ -137,7 +149,9 @@ class JimmyExperiment:
             exp_logger.set_model_arch(str(model))
             exp_logger.log_parameter_count(model)
             exp_logger.log_hparams({
-                "dataset": str(self.dataset_cfg),
+                "dataset": str(self.train_set_cfg or self.dataset_cfg),
+                **{k: str(v) for k, v in (("train_set", self.train_set_cfg), ("eval_set", self.eval_set_cfg),
+                                          ("test_set", self.test_set_cfg)) if v is not None},
                 "model": str(self.model_cfg),
                 "lr_scheduler": str(self.lr_scheduler_cfg),
                 **{k: v for k, v in self.constants.items() if k not in ("save_dir", "log_dir")},

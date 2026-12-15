@@ -1,0 +1,103 @@
+.queue-dialog:has(.experiment-form) {
+  width: min(108rem, 97vw);
+  max-width: 97vw;
+  max-height: 94dvh;
+  padding: 0;
+}
+.queue-dialog:has(.experiment-form) .queue-heading {
+  gap: .85rem;
+  margin: 0;
+  padding: .75rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.queue-mode {
+  display: flex;
+  padding: .15rem;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+}
+.queue-dialog .queue-mode button {
+  border-color: transparent;
+  border-radius: .35rem;
+  font-weight: 600;
+  padding: .32rem .62rem;
+  color: var(--text-dim);
+}
+.queue-dialog .queue-mode button[aria-pressed=true] {
+  color: var(--text-strong);
+  background: var(--bg-1);
+  border-color: var(--border);
+  box-shadow: 0 1px 3px #0001;
+}
+.exp-grid {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1.19fr) repeat(5, minmax(11.5rem, 1fr));
+  overflow-x: auto;
+}
+.exp-grid section {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(94dvh - 8.5rem);
+  padding: .85rem .85rem .6rem;
+  min-width: 0;
+}
+.exp-grid section + section { border-left: 1px solid var(--border); }
+.exp-parameters {
+  overflow-y: auto;
+  min-height: 0;
+  margin-inline: -.25rem -.65rem;
+  padding: .1rem .65rem .4rem .25rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-dim) transparent;
+}
+.exp-parameters:focus-visible { outline: 1px solid var(--cyan); outline-offset: -1px; }
+.exp-grid .exp-parameters > :first-child { margin-top: 0; }
+.exp-grid h4 { margin: 0 0 .5rem; font-size: .9rem; color: var(--text-strong); }
+.exp-grid h5 {
+  margin: .85rem 0 .4rem;
+  padding-top: .65rem;
+  border-top: 1px solid var(--border);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  font-size: .67rem;
+  color: var(--text-dim);
+}
+.queue-dialog .exp-grid .exp-class {
+  display: block;
+  flex-shrink: 0;
+  background: var(--bg-1);
+  font-weight: 600;
+  color: var(--text-strong);
+  margin-bottom: .7rem;
+  border-color: color-mix(in srgb, var(--cyan) 48%, var(--border));
+}
+.exp-grid .queue-field { margin-top: .4rem; font-size: .79rem; }
+.exp-grid .queue-field > span, .exp-flag, .exp-code { color: var(--text-dim); }
+.exp-grid .queue-field :is(input, select) { height: 1.75rem; padding: .2rem .38rem; }
+.exp-grid .queue-field input { font-family: var(--font-mono); }
+.exp-constants .queue-field {
+  grid-template-columns: minmax(0, 1fr) 40%;
+  gap: .5rem;
+  align-items: center;
+}
+.exp-constants .queue-field:has([name="constants.experiment_manager_server_port"]) {
+  grid-template-columns: 1fr;
+  gap: .16rem;
+}
+.exp-flag, .exp-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem;
+  overflow-wrap: anywhere;
+  min-height: 1.85rem;
+  font-size: .79rem;
+  margin-top: .24rem;
+}
+.exp-flag, .exp-grid .exp-flag input { cursor: pointer; }
+.exp-grid .exp-flag input { margin: 0; width: .95rem; height: .95rem; accent-color: var(--cyan); }
+.exp-code span + span { color: var(--yellow); white-space: nowrap; font-size: .72rem; }
+.exp-note { margin: .8rem 0 0; font-size: .74rem; color: var(--text-dim); }
+.experiment-form .queue-footer { padding-inline: 1rem; }
+.queue-dialog .experiment-form [role=alert] { padding: .5rem 1rem; margin: 0; border-top: 1px solid var(--border); }

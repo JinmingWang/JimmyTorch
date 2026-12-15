@@ -55,8 +55,31 @@ trainer = experiment.start()</code></pre>
       </section>
 
       <section class="section" aria-labelledby="queue"><h2 id="queue">Queue training calls</h2>
+        <h3 id="experiment-editor">Configure an experiment directly</h3>
+        <p>Launch Experiment Manager from your project root. Open <strong>Training Queue → Add training → Experiment</strong>. Enter a new directory name and a comment, choose classes and adjust their arguments. The queue saves the settings and calls the project's <code>start()</code> in a fresh process when the job reaches the front.</p>
+        <p>The editor looks for <code>TrainEvalTest/Experiment.py</code> or <code>Experiment.py</code> containing <code>Experiment</code>, then for <code>JimmyExperiment.py</code> containing <code>JimmyExperiment</code>. The constructor accepts <code>comments</code> and <code>dir_name</code>. Define the configuration in <code>__init__</code> using explicit <code>DynamicConfig</code> assignments and a <code>self.constants</code> dictionary.</p>
+        <pre><code># Inside Experiment.__init__
+self.optimizer_cfg = DynamicConfig(torch.optim.AdamW, lr=4e-4, amsgrad=True)
+self.model_cfg = DynamicConfig(MyModel, mixed_precision=False)
+self.train_set_cfg = DynamicConfig(MyDataset, set_name="train", batch_size=64, shuffle=True)
+self.eval_set_cfg = DynamicConfig(MyDataset, set_name="eval", batch_size=64, shuffle=False)
+self.test_set_cfg = DynamicConfig(MyDataset, set_name="test", batch_size=64, shuffle=False)
+self.constants = {"n_epochs": 50, "eval_interval": 100}
+
+# Optional project override
+self.optimizer_cfg.add(weight_decay=0.02)
+
+# Inside Experiment.start(), before building the model
+self.model_cfg.optimizer_cls = self.optimizer_cfg.cls
+self.model_cfg.optimizer_args = self.optimizer_cfg.arguments()</code></pre>
+        <p>Use <code>arguments()</code> to pass all configured optimizer arguments, including ones added later. The model supplies its own parameters when it creates the optimizer. The bundled <code>JimmyExperiment</code> also accepts the original shared <code>dataset_cfg</code> and optimizer settings on <code>model_cfg</code>. Independent split configurations take priority when supplied.</p>
+        <ul>
+          <li>The class lists use installed PyTorch optimizers and project classes derived from <code>JimmyModel</code> under <code>Models/</code> or <code>JimmyDataset</code> under <code>Datasets/</code>. Classes need importable module paths. Define constructor arguments explicitly.</li>
+          <li>Constructor defaults are filled first. Literal project settings override them, and the edits saved with the job take precedence. Changing class rebuilds its fields. Enter tuples and lists as JSON arrays, such as <code>[0.9, 0.999]</code> for <code>betas</code>.</li>
+          <li>The form reads Python syntax without importing project files. Computed settings, objects, callables and custom setup may need Python. Use <strong>train()</strong> for these cases, including custom scheduling, preprocessing and post-training tests. The built-in training path records the test configuration without evaluating the test set.</li>
+        </ul>
         <h3 id="train-entry">Write a discoverable train function</h3>
-        <p>Save a file such as <code>baseline.py</code> in the project root. Start Experiment Manager there with the project's Python interpreter. Open <a href="experiment-manager.html#queue">Training Queue → Add training</a> and select <code>baseline.train</code>. The bundled <code>main.py</code> follows the same convention.</p>
+        <p>Save a file such as <code>baseline.py</code> in the project root. Start Experiment Manager there with the project's Python interpreter. Open <a href="experiment-manager.html#queue">Training Queue → Add training</a>, choose <strong>train()</strong> if offered and select <code>baseline.train</code>. The bundled <code>main.py</code> follows the same convention.</p>
         <pre><code>from JimmyExperiment import JimmyExperiment
 from Models import SampleCNN
 

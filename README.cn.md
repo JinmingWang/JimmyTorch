@@ -51,6 +51,8 @@ JimmyTorch 通过少量明确的接口组织完整科研流程，而不是用庞
 
 ## 训练队列
 
+打开 **Training Queue → Add training → Experiment**，即可直接配置实验并加入队列。六列分别对应实验信息与常量、优化器、模型、训练集、验证集和测试集。表单先读取类的构造参数默认值，再应用项目中的配置，最后保存你的修改。任务启动时由独立进程调用 `Experiment.start()`。详见[实验配置约定](docs/training.html#experiment-editor)。
+
 在项目根目录直接提交已有的训练函数。后台进程按顺序运行任务，每次都启动独立的 Python 解释器。提交脚本可以立即退出，关闭实验管理器也不会中断队列。
 
 ```python
@@ -62,7 +64,7 @@ queue.add(train, run_name="short", n_epochs=3)
 queue.add(train, run_name="full", n_epochs=10)
 ```
 
-从项目根目录启动实验管理器，打开 **Training Queue → Add training**。它会静态分析根目录下的所有 `.py` 文件，自动列出符合约定的 [train 函数](main.py)。文件名无需特定前缀，也无需预先注册。新增或修改文件后，重新打开窗口即可刷新。
+需要自定义启动逻辑时，选择 **train()**。实验管理器会静态分析启动目录下的所有 `.py` 文件，自动列出符合约定的 [train 函数](main.py)。文件名无需特定前缀，也无需预先注册。新增或修改文件后，重新打开窗口即可刷新。
 
 每个文件在顶层定义一个不带装饰器的同步函数，例如 `def train(run_name: str, *, comments: str, epochs=10)`。逐一声明参数，允许按名称传入。没有默认值的参数为必填项。默认值使用字面量，或在函数前直接赋值的字面量常量。直接启动训练的代码放在 `if __name__ == "__main__":` 内。
 
