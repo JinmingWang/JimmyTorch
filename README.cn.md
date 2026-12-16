@@ -51,28 +51,32 @@ JimmyTorch 通过少量明确的接口组织完整科研流程，而不是用庞
 
 ## 训练队列
 
-打开 **Training Queue → Add training → Experiment**，即可直接配置实验并加入队列。六列分别对应实验信息与常量、优化器、模型、训练集、验证集和测试集。表单先读取类的构造参数默认值，再应用项目中的配置，最后保存你的修改。任务启动时由独立进程调用 `Experiment.start()`。详见[实验配置约定](docs/training.html#experiment-editor)。
+从项目根目录启动 Experiment Manager，打开 **Training Queue → Templates → SampleCNN → Use**，填写新的运行目录名和实验说明，点击 **Add to queue** 即可提交。[自带模板](TrainingTemplates.json)与 [main.train](main.py) 都采用 10 轮训练计划。
 
-通过 **Training Queue → Templates → New template** 新建模板，或在训练编辑器中使用 **Save as template**。模板保存在项目的 `TrainingTemplates.json`，保存不会启动训练。点 **Use** 可检查并修改配置后再入队。Python 可用 `queue.add_experiment("baseline", dir_name="run_2", comments="对比降低学习率后的结果", optimizer_cfg={"lr": 0.0002})` 提交实验模板。示例 Trainer 会在结束时验证，成功完成的实验还会执行一次前向性能分析。
+- **Add training → Experiment** 用六列分别配置实验、优化器、模型、训练集、验证集和测试集。任务启动后直接调用项目的 `start()`。
+- **Templates → New template** 和 **Save as template** 只保存配置。修改或删除模板不会改变已经提交的任务。
+- **Add training → train()** 适合需要额外 Python 逻辑的任务。面板会静态扫描项目根目录下全部 `.py` 文件，无需特定文件名前缀。
 
-在项目根目录直接提交已有的训练函数。后台进程按顺序运行任务，每次都启动独立的 Python 解释器。提交脚本可以立即退出，关闭实验管理器也不会中断队列。
+也可以从 Python 提交。以下代码会依次运行两个独立任务，每个任务使用新的解释器，提交脚本可以立即退出。
 
 ```python
 from Training import TrainingQueue
 from main import train
 
 queue = TrainingQueue()
-queue.add(train, run_name="short", n_epochs=3)
-queue.add(train, run_name="full", n_epochs=10)
+job = queue.add_experiment(
+    "SampleCNN", dir_name="higher_lr", comments="将默认学习率翻倍，比较验证损失。",
+    optimizer_cfg={"lr": 2e-5},
+)
+short = queue.add(train, run_name="short", n_epochs=3, batch_size=32)
+print(queue)
 ```
 
-需要自定义启动逻辑时，选择 **train()**。实验管理器会静态分析启动目录下的所有 `.py` 文件，自动列出符合约定的 [train 函数](main.py)。文件名无需特定前缀，也无需预先注册。新增或修改文件后，重新打开窗口即可刷新。
+Experiment 任务用 `dir_name` 指定目录。`queue.add` 按训练函数的参数名传值。要让面板自动发现入口，每个文件在顶层定义一个不带装饰器的同步 `train` 函数，逐一声明可按名称传入的参数。默认值使用字面量或在函数前定义的字面量常量。直接启动训练的代码放在 `if __name__ == "__main__":` 内。其他可导入的函数可用 `queue.register(train)` 注册。项目内嵌 JimmyTorch 时，从 `JimmyTorch.Training` 导入 `TrainingQueue`。
 
-每个文件在顶层定义一个不带装饰器的同步函数，例如 `def train(run_name: str, *, comments: str, epochs=10)`。逐一声明参数，允许按名称传入。没有默认值的参数为必填项。默认值使用字面量，或在函数前直接赋值的字面量常量。直接启动训练的代码放在 `if __name__ == "__main__":` 内。
+示例 Trainer 会在最后一轮验证。训练成功后，实验会尝试执行前向性能分析。直接运行 `python main.py` 还会用最佳权重单独测试，队列中的示例训练不会读取测试集。
 
-其他可导入的训练入口仍可通过 `TrainingQueue().register(train)` 手动注册。项目内嵌 JimmyTorch 时，从 `JimmyTorch.Training` 导入即可。
-
-[Python 队列用法](docs/training.html#queue) · [图形界面操作](docs/experiment-manager.html#queue)
+[Python 队列用法](docs/training.html#queue) · [实验配置约定](docs/training.html#experiment-editor) · [图形界面操作](docs/experiment-manager.html#queue)
 
 ## 快速开始
 
@@ -80,7 +84,10 @@ queue.add(train, run_name="full", n_epochs=10)
 git clone https://github.com/JinmingWang/JimmyTorch.git
 cd JimmyTorch
 
-# 可选：在一个终端启动监控服务。
+# 可选面板。首次使用及前端更新后需要构建。
+python -m pip install aiohttp
+npm --prefix Training/ExperimentManager/frontend ci
+npm --prefix Training/ExperimentManager/frontend run build
 python -m Training.ExperimentManager
 
 # 在另一个终端运行自带的 MNIST 示例。
@@ -116,7 +123,7 @@ docs/                          面向开发者的英文文档
 
 ## 分布式训练（独立入口）
 
-原有 `JimmyModel`、`JimmyDataset`、`JimmyTrainer`、`JimmyExperiment` 及 `python main.py` 保持原来的接口和行为。新项目可显式使用 `Distributed` 包中的 `DistributedJimmy*` 类；不需要将旧项目改成新的损失函数接口。
+单进程示例使用 `JimmyTrainer` 和 `JimmyExperiment`。分布式训练使用 `Distributed` 包中的 `DistributedJimmy*` 类，沿用模型的 `trainStep` 和 `backwardOptimize` 接口。
 
 ```bash
 # 单机四卡：batch_size 表示每张 GPU 的批量大小。

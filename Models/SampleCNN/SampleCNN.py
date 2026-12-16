@@ -1,5 +1,6 @@
 from ..JimmyModel import JimmyModel, Any
-from ..Basics import Conv2DBnLeakyReLU, FCLayers
+from ..Basics import FCLayers
+from ..Functional import getAutoCast
 import torch.nn as nn
 import torch
 from .components import Block
@@ -11,8 +12,8 @@ class SampleCNN(JimmyModel):
     SampleCNN is a simple CNN model for demonstration purposes.
     """
 
-    def __init__(self, *args, **kwards):
-        super(SampleCNN, self).__init__(*args, **kwards)
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         self.b1 = Block(1, 16)
 
         self.b2 = Block(16, 64)
@@ -33,39 +34,10 @@ class SampleCNN(JimmyModel):
 
 
     def trainStep(self, data_dict) -> (dict[str, Any], dict[str, Any]):
-        if self.mixed_precision:
-            # Automatic Mixed Precision (AMP) forward pass and loss calculation
-            with torch.autocast(device_type=data_dict['input'].device, dtype=torch.float16):
-                output = self(data_dict['input'])
-                loss = self.ce_loss(output, data_dict['target'])
-
-            # Backward pass with AMP
-            self.scaler.scale(loss).backward()
-
-            # Gradient clipping with AMP (if specified)
-            if self.clip_grad > 0:
-                self.scaler.unscale_(self.optimizer)
-                nn.utils.clip_grad_norm_(self.model.parameters(), self.clip_grad)
-
-            # Optimizer step with AMP
-            self.scaler.step(self.optimizer)
-            self.scaler.update()
-        else:
-            # Standard forward pass and backward pass
-            output = self(data_dict['input'])
-            loss = self.ce_loss(output, data_dict['target'])
-            loss.backward()
-
-            # Standard gradient clipping (if specified)
-            if self.clip_grad > 0:
-                nn.utils.clip_grad_norm_(self.model.parameters(), self.clip_grad)
-
-            # Optimizer step
-            self.optimizer.step()
-
-        # Zero the gradients
-        self.optimizer.zero_grad()
-
+        with getAutoCast(data_dict["input"], self.mixed_precision):
+            output = self(data_dict["input"])
+            loss = self.ce_loss(output, data_dict["target"])
+        self.backwardOptimize(loss)
         return {"Train/Main": loss.item()}, {"output": output.detach()}
 
 

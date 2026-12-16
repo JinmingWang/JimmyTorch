@@ -1,0 +1,11 @@
+{
+  "SampleCNN": {
+    "constants": {
+      "n_epochs": 10,
+      "early_stop_lr": 1e-6
+    },
+    "model_cfg": {
+      "cls": "Models.SampleCNN.SampleCNN.SampleCNN"
+    }
+  }
+}

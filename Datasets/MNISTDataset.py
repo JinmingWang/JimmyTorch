@@ -28,23 +28,22 @@ class MNISTSampleDataset(JimmyDataset):
         self.__images = self.__images.to(DEVICE)
         self.__labels = self.__labels.to(DEVICE)
 
+        split = int(self.n_samples * 0.9)
         match set_name:
             case "train":
-                self.n_samples = int(self.n_samples * 0.9)
-                self.__images = self.__images[:self.n_samples]
-                self.__labels = self.__labels[:self.n_samples]
+                self.__images = self.__images[:split]
+                self.__labels = self.__labels[:split]
             case "eval":
-                self.n_samples = int(self.n_samples * 0.1)
-                self.__images = self.__images[self.n_samples:]
-                self.__labels = self.__labels[self.n_samples:]
+                self.__images = self.__images[split:]
+                self.__labels = self.__labels[split:]
             case "test":
                 pass    # use the whole dataset (note that the test set is loaded)
             case "debug":
-                self.n_samples = 300
-                self.__images = self.__images[:self.n_samples]
-                self.__labels = self.__labels[:self.n_samples]
+                self.__images = self.__images[:300]
+                self.__labels = self.__labels[:300]
             case _:
                 raise ValueError(f"Unknown set name: {set_name}")
+        self.n_samples = len(self.__labels)
 
 
     def __getitem__(self, idx):

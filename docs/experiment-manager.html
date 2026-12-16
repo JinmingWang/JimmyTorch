@@ -8,10 +8,12 @@
       <header class="page-head"><p class="eyebrow">Core workflow / observability</p><h1>Experiment Manager</h1><p class="lede">A standalone local service combines one live training feed with durable run history. It is an observer and operator interface, not the owner of the training loop.</p></header>
 
       <section class="section" aria-labelledby="start"><h2 id="start">Start the service</h2>
-        <p>Install <code>aiohttp</code> in the environment that hosts the dashboard, then start the service.</p>
+        <p>From the repository root, install <code>aiohttp</code>, build the frontend and start the service.</p>
         <pre><code>python -m pip install aiohttp
+npm --prefix Training/ExperimentManager/frontend ci
+npm --prefix Training/ExperimentManager/frontend run build
 python -m Training.ExperimentManager</code></pre>
-        <p>For a source checkout, build the dashboard once and rebuild after frontend updates. From <code>Training/ExperimentManager/frontend</code>, run <code>npm ci</code> and <code>npm run build</code>. Restart the service after backend changes.</p>
+        <p>Rebuild after frontend changes. Restart the service after backend changes. For an embedded checkout, start <code>python -m JimmyTorch.Training.ExperimentManager</code> from the outer project root so the queue uses that project’s entries and templates.</p>
         <p>The default host is <code>127.0.0.1</code>, the starting port is <code>9000</code>, and the default run root is <code>./Runs</code> relative to the command's working directory.</p>
         <pre><code>python -m Training.ExperimentManager \
   --runs-root /path/to/project/Runs \
@@ -50,12 +52,16 @@ python -m Training.ExperimentManager</code></pre>
         <p>The dashboard opens with <strong>Current Training</strong> expanded. On localhost, select <strong>Training Queue</strong> on the right to slide the waiting list into view. The badge counts only waiting jobs. Select <strong>Current Training</strong> on the left to return to the live controls.</p>
         <p>Launch the dashboard from the trusted project root using the project's Python interpreter. When it finds a <a href="training.html#experiment-editor">compatible experiment</a>, <strong>Add training</strong> opens a six-column editor. Enter a directory name, comments and constants in the first column. The next five columns select the optimizer, model, training set, validation set and test set independently. Each selector loads the corresponding parameters with project defaults applied.</p>
         <p>Open <strong>Templates → New template</strong> to name and save a reusable setup. The template uses the same fields as a training job and adds <strong>Template Name</strong>. You can leave the run name and comments blank until submission. <strong>Save as template</strong> in Add or Edit saves the draft without submitting or changing a job. In Templates, choose <strong>Use</strong> to review a new job, <strong>Edit</strong> to update or rename the template, or × to delete it. The Add training selector can also load a template.</p>
-        <p>Long columns scroll independently, keeping their headings and class selectors in view. Use the checkboxes, numeric inputs and choice lists to adjust settings. For tuples such as <code>betas</code>, enter a JSON array. <strong>Python only</strong> marks complex values. The test configuration is saved for the project to use. Use <strong>train()</strong> when the launcher performs additional steps or supplies required complex objects.</p>
+        <figure class="guide-figure">
+          <a href="assets/images/experiment-manager/training-template.webp"><img src="assets/images/experiment-manager/training-template.webp" width="1631" height="668" loading="lazy" alt="Edit template with the SampleCNN model, Adam optimizer and separate MNIST training, validation and test settings."></a>
+          <figcaption>The included <a href="training.html#templates">SampleCNN template</a> leaves dir_name and comments open for each new run. Only the training split is shuffled.</figcaption>
+        </figure>
+        <p>While an editor is open, the background stays in place. Long columns scroll independently, keeping their headings and class selectors in view. Use the checkboxes, numeric inputs and choice lists to adjust settings. For tuples such as <code>betas</code>, enter a JSON array. <strong>Python only</strong> marks complex values. The test configuration is saved for the project to use. Use <strong>train()</strong> when the launcher performs additional steps or supplies required complex objects.</p>
         <p>For <strong>train()</strong>, the dashboard scans all <code>.py</code> files directly in that directory for a <a href="training.html#train-entry">top-level train function</a>. For example, <code>baseline.py</code> appears as <code>baseline.train</code>. The scan reads the source without importing it. No filename prefix or prior submission is required.</p>
         <p>Reopen the form to see new files or parameter changes. If a signature changes before submission, reopen the form and check the new defaults. <code>--runs-root</code> selects the history and queue. The project path in the window identifies the code used for the job. Additional functions registered in Python with <code>queue.register(train)</code> remain available.</p>
         <figure class="guide-figure">
-          <a href="assets/images/experiment-manager/training-queue.webp"><img src="assets/images/experiment-manager/training-queue.webp" width="1376" height="637" loading="lazy" alt="Training Queue is expanded with 15 waiting jobs. The first three are s64, l128 and m128. Current Training is collapsed on the left."></a>
-          <figcaption>The queue stays the same height as Current Training. Scroll through waiting jobs while Pause and Add training stay in view. To run l128 next, use its up arrow or drag it above s64.</figcaption>
+          <a href="assets/images/experiment-manager/training-queue.webp"><img src="assets/images/experiment-manager/training-queue.webp" width="1616" height="458" loading="lazy" alt="Paused training queue with six waiting SampleCNN experiments, a template selector and controls for reordering, editing, duplicating and removing jobs."></a>
+          <figcaption>To run higher_lr first, drag it above baseline or use its up arrow. Select Resume to start the paused queue. Long queues scroll within the height of Current Training.</figcaption>
         </figure>
         <ul>
           <li><strong>Edit</strong> reopens the job's original editor and keeps its queue position. For function calls, expand <strong>Optional parameters</strong> to override defaults. Use <strong>Duplicate</strong> to start from earlier settings and give the new run a fresh name.</li>

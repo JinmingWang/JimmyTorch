@@ -73,6 +73,10 @@
 .queue-name small, .queue-comment { margin-top: .18rem; }
 .queue-dialog summary { cursor: pointer; padding: .48rem 0; }
 .queue-dialog summary:hover { color: var(--cyan); }
+html:has(.queue-dialog:modal) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
 .queue-dialog {
   width: min(36rem, calc(100% - 1.5rem));
   max-height: 88dvh;

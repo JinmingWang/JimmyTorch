@@ -51,28 +51,32 @@ Use **Compare models** to plot one point per run against measurements, custom me
 
 ## Training queue
 
-Open **Training Queue → Add training → Experiment** to queue a run without writing a launcher. Choose the optimizer, model and training, validation and test datasets in six columns alongside the run details and constants. The editor starts with constructor defaults, applies the project's configuration, then saves your edits. The worker calls `Experiment.start()`. [Experiment setup](docs/training.html#experiment-editor)
+Start Experiment Manager from the project root. Open **Training Queue → Templates → SampleCNN → Use**, supply a fresh run name and comments, and choose **Add to queue**. The [included template](TrainingTemplates.json) uses the same ten-epoch schedule as [main.train](main.py).
 
-Use **Training Queue → Templates → New template** or **Save as template** in a training editor. Templates live in the project’s `TrainingTemplates.json`. Saving one leaves the queue unchanged. **Use** opens a draft for review. Python can submit an Experiment template with `queue.add_experiment("baseline", dir_name="run_2", comments="Compare a lower learning rate", optimizer_cfg={"lr": 0.0002})`. The example trainers always validate at the end. Successful experiments also record a forward profile.
+- **Add training → Experiment** configures the run, optimizer, model and three dataset splits in six columns. The worker calls the project's `start()`.
+- **Templates → New template** and **Save as template** save settings without launching training. Edits to a template leave submitted jobs unchanged.
+- **Add training → train()** runs custom Python setup. The dashboard reads functions from all root-level `.py` files without importing them.
 
-Submit ordinary Python training calls from the project root. One background worker runs them in order, each in a fresh interpreter. The submitting script can exit and the dashboard can be offline.
+You can also submit from Python. These two examples queue separate jobs. Each runs in a fresh interpreter, and the submission script may exit immediately.
 
 ```python
 from Training import TrainingQueue
 from main import train
 
 queue = TrainingQueue()
-queue.add(train, run_name="short", n_epochs=3)
-queue.add(train, run_name="full", n_epochs=10)
+job = queue.add_experiment(
+    "SampleCNN", dir_name="higher_lr", comments="Double the default learning rate.",
+    optimizer_cfg={"lr": 2e-5},
+)
+short = queue.add(train, run_name="short", n_epochs=3, batch_size=32)
+print(queue)
 ```
 
-For custom launch logic, choose **train()**. Experiment Manager scans every top-level `.py` file in its launch directory for a function like [main.train](main.py). No filename prefix or registration is required. Reopen the form to pick up changes.
+Use `dir_name` for Experiment jobs and the function's own parameter names for `queue.add`. For discovery, define one undecorated, synchronous top-level `train` with explicit keyword-compatible parameters. Use literal defaults or module constants defined above the function. Guard direct launches with `if __name__ == "__main__":`. Use `queue.register(train)` for other importable entries. In an embedded checkout, import `TrainingQueue` from `JimmyTorch.Training`.
 
-Use one undecorated, synchronous top-level `def train(run_name: str, *, comments: str, epochs=10)` per file. Declare each parameter by name and allow keyword calls. Parameters without defaults are required. Use literal defaults or constants defined above the function. Guard direct launches with `if __name__ == "__main__":`.
+The trainer validates on the final epoch. A successful experiment also attempts a forward profile. Running `python main.py` separately tests the best checkpoint. Queued training leaves the test split untouched.
 
-Use `TrainingQueue().register(train)` for other importable entry points. In an embedded checkout, import from `JimmyTorch.Training`.
-
-[Python queue guide](docs/training.html#queue) · [Dashboard controls](docs/experiment-manager.html#queue)
+[Python queue guide](docs/training.html#queue) · [Experiment configuration](docs/training.html#experiment-editor) · [Dashboard controls](docs/experiment-manager.html#queue)
 
 ## Quick start
 
@@ -80,7 +84,10 @@ Use `TrainingQueue().register(train)` for other importable entry points. In an e
 git clone https://github.com/JinmingWang/JimmyTorch.git
 cd JimmyTorch
 
-# Optional: start the dashboard in one terminal.
+# Optional dashboard setup. Build once and rebuild after frontend changes.
+python -m pip install aiohttp
+npm --prefix Training/ExperimentManager/frontend ci
+npm --prefix Training/ExperimentManager/frontend run build
 python -m Training.ExperimentManager
 
 # Run the included MNIST example in another terminal.
@@ -91,7 +98,7 @@ The repository is currently used directly from source and does not provide a pin
 
 ## Distributed training (opt-in)
 
-The original `JimmyModel`, `JimmyDataset`, `JimmyTrainer`, `JimmyExperiment`, and `python main.py` workflow remain unchanged. The separate `Distributed` package supplies corresponding `DistributedJimmy*` classes. Models retain `trainStep` and `backwardOptimize`; there is no new loss hook to migrate to.
+The single-process example uses `JimmyTrainer` and `JimmyExperiment`. For distributed training, use the corresponding `DistributedJimmy*` classes from the `Distributed` package. Models retain `trainStep` and `backwardOptimize`.
 
 ```bash
 # One machine, four GPUs; batch_size is per GPU.

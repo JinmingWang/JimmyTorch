@@ -62,7 +62,7 @@
         <p class="eyebrow">System map</p>
         <h2 id="architecture">From a batch to an experiment record</h2>
         <div class="diagram"><img src="assets/images/architecture.svg" alt="JimmyTorch data, model, trainer, experiment configuration, and monitoring architecture"></div>
-        <p>The core training loop does not depend on the browser service. <code>ExperimentLogger</code> writes locally to SQLite, while <code>ExperimentManagerClient</code> reports live state on a best-effort background thread.</p>
+        <p>Use the <a href="training.html#queue">Training Queue</a> to schedule experiments and <a href="experiment-manager.html#queue">manage templates and waiting jobs</a> in the dashboard. Training and the queue can run with the dashboard closed. <code>ExperimentLogger</code> writes locally to SQLite, while <code>ExperimentManagerClient</code> reports live state on a best-effort background thread.</p>
       </section>
 
       <section class="section" aria-labelledby="experiment-space">

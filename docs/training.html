@@ -8,64 +8,50 @@
       <header class="page-head"><p class="eyebrow">Core workflow / orchestration</p><h1>Training and evaluation</h1><p class="lede"><code>JimmyExperiment</code> assembles a dataset, model, optimizer, scheduler, trainer, and run record. <code>JimmyTrainer</code> executes the batch loop and checkpoint policy.</p></header>
 
       <section aria-labelledby="configure"><h2 id="configure">Configure an experiment</h2>
+        <p>From the JimmyTorch root, run the bundled SampleCNN experiment directly or <a href="#queue">submit it to the queue</a>. A direct call waits for training and returns the trainer.</p>
         <pre><code>import torch
 from JimmyExperiment import JimmyExperiment
-from Datasets import MyDataset
-from Models import MyModel
 
-
-experiment = JimmyExperiment(
-    comments="Baseline with normalized inputs",
-    dir_name="baseline-v1",
-)
-
-experiment.dataset_cfg.cls = MyDataset
-experiment.dataset_cfg.add(batch_size=64, drop_last=False, shuffle=True)
-
-experiment.model_cfg.cls = MyModel
-experiment.model_cfg.add(
-    optimizer_cls=torch.optim.AdamW,
-    optimizer_args={"lr": 2e-4, "weight_decay": 1e-4},
-    mixed_precision=True,
-    compile_model=False,
-    clip_grad=1.0,
-)
-
-experiment.lr_scheduler_cfg.cls = torch.optim.lr_scheduler.ReduceLROnPlateau
-experiment.lr_scheduler_cfg.add(mode="min", factor=0.5, patience=10)
-
-experiment.constants.update({
-    "n_epochs": 100,
-    "moving_avg": 100,
-    "eval_interval": 1,
-    "experiment_manager_server_port": 9000,
-    "enable_tensorboard": False,
-})
-
+experiment = JimmyExperiment(comments="Measure the effect of AdamW.", dir_name="adamw_trial")
+experiment.optimizer_cfg.cls = torch.optim.AdamW
+experiment.optimizer_cfg.add(lr=2e-4, weight_decay=0.01)
+experiment.model_cfg.clip_grad = 1.0
+experiment.train_set_cfg.batch_size = 32
+experiment.eval_set_cfg.batch_size = 128
+experiment.test_set_cfg.batch_size = 128
+experiment.constants.update(n_epochs=10, eval_interval=3)
 trainer = experiment.start()</code></pre>
-        <p><code>DynamicConfig</code> stores a target class plus public attributes. <code>build()</code> passes those attributes as keyword arguments to the current <code>cls</code>; use <code>add(**kwargs)</code> or attribute assignment to update them and <code>remove(key)</code> to delete one.</p>
+        <p><code>DynamicConfig</code> stores a target class plus public attributes. <code>build()</code> passes those attributes as keyword arguments to the current <code>cls</code>. Use <code>add(**kwargs)</code> or attribute assignment to update them and <code>remove(key)</code> to delete one.</p>
       </section>
 
       <section class="section" aria-labelledby="lifecycle"><h2 id="lifecycle">What <code>start()</code> does</h2>
         <div class="feature-grid three">
-          <article class="feature-card"><span class="number">01</span><h3>Build</h3><p>Builds the same dataset configuration twice with <code>set_name</code> changed to <code>train</code> and <code>eval</code>.</p></article>
+          <article class="feature-card"><span class="number">01</span><h3>Build</h3><p>Builds <code>train_set_cfg</code> and <code>eval_set_cfg</code> separately. The test configuration is recorded for later use.</p></article>
           <article class="feature-card"><span class="number">02</span><h3>Initialize</h3><p>Moves the model to <code>DEVICE</code>, optionally loads a checkpoint, initializes its optimizer, then builds the scheduler.</p></article>
-          <article class="feature-card"><span class="number">03</span><h3>Record and train</h3><p>Creates run paths and metadata, builds the selected trainer class, runs it synchronously, and returns it when training ends.</p></article>
+          <article class="feature-card"><span class="number">03</span><h3>Record and train</h3><p>Records the settings, runs the trainer and attempts a forward profile on one validation sample. A profiling error is recorded with the run.</p></article>
         </div>
       </section>
 
-      <section class="section" aria-labelledby="queue"><h2 id="queue">Queue training calls</h2>
+      <section class="section" aria-labelledby="queue"><h2 id="queue">Training Queue</h2>
+        <p>Use <a href="#experiment-editor">Experiment</a> for ordinary settings, <a href="#templates">templates</a> for repeatable setups and <a href="#train-entry">train()</a> for custom Python steps. All three use the same local queue. Each submission returns a job ID immediately. The worker runs one job at a time in a fresh interpreter, even after the submission script or dashboard exits.</p>
+
         <h3 id="experiment-editor">Configure an experiment directly</h3>
-        <h3>Reusable training templates</h3>
-        <p>Use <strong>Training Queue → Templates → New template</strong> to create an Experiment template called <code>baseline</code>. Save the model, optimizer and dataset settings. Run names and comments can be filled in at submission time. Saving a template never queues a run.</p>
         <pre><code>from Training import TrainingQueue
+
 queue = TrainingQueue()
-job = queue.add_experiment("baseline", dir_name="lower_lr",
-    comments="Measure the effect of halving the learning rate.",
-    optimizer_cfg={"lr": 0.0002})</code></pre>
-        <p>Templates are local to the project root. <code>TrainingTemplates.json</code> maps names to configuration overrides. Keep it with the project’s source snapshot. A class uses its full catalog name under <code>cls</code>. Specify arguments in <code>args</code> or directly in the group. Without a template, supply a model if the project has no default. Templates for a discovered <code>train()</code> use the function editor. Python can continue to call <code>queue.add(train, **kwargs)</code>.</p>
-        <p>Queued jobs retain the resolved settings when a template is changed or removed. Update a waiting job using <code>queue.update(job, constants={"n_epochs": 20})</code>. Other constants and parameters stay in place. Switching class resets that group to the new class defaults before applying changes.</p>
+job = queue.add_experiment(
+    dir_name="adamw_trial_2",
+    comments="Compare AdamW with the default Adam optimizer.",
+    optimizer_cfg={"cls": "torch.optim.AdamW", "lr": 2e-4, "weight_decay": 0.01},
+    model_cfg={"clip_grad": 1.0},
+    train_set_cfg={"batch_size": 32},
+    eval_set_cfg={"batch_size": 128},
+    test_set_cfg={"batch_size": 128},
+    constants={"n_epochs": 10, "eval_interval": 3},
+)</code></pre>
+        <p>Only supply the fields you want to change. For the bundled example, the model defaults to SampleCNN, and each dataset defaults to its MNIST split. Choose a fresh <code>dir_name</code> for each submission. The <a href="experiment-manager.html#queue">dashboard</a> uses the same settings.</p>
         <p>Launch Experiment Manager from your project root. Open <strong>Training Queue → Add training → Experiment</strong>. Enter a new directory name and a comment, choose classes and adjust their arguments. The queue saves the settings and calls the project's <code>start()</code> in a fresh process when the job reaches the front.</p>
+        <h4>Make your project discoverable</h4>
         <p>The editor looks for <code>TrainEvalTest/Experiment.py</code> or <code>Experiment.py</code> containing <code>Experiment</code>, then for <code>JimmyExperiment.py</code> containing <code>JimmyExperiment</code>. The constructor accepts <code>comments</code> and <code>dir_name</code>. Define the configuration in <code>__init__</code> using explicit <code>DynamicConfig</code> assignments and a <code>self.constants</code> dictionary.</p>
         <pre><code># Inside Experiment.__init__
 self.optimizer_cfg = DynamicConfig(torch.optim.AdamW, lr=4e-4, amsgrad=True)
@@ -73,7 +59,7 @@ self.model_cfg = DynamicConfig(MyModel, mixed_precision=False)
 self.train_set_cfg = DynamicConfig(MyDataset, set_name="train", batch_size=64, shuffle=True)
 self.eval_set_cfg = DynamicConfig(MyDataset, set_name="eval", batch_size=64, shuffle=False)
 self.test_set_cfg = DynamicConfig(MyDataset, set_name="test", batch_size=64, shuffle=False)
-self.constants = {"n_epochs": 50, "eval_interval": 100}
+self.constants = {"n_epochs": 50, "eval_interval": 5}
 
 # Optional project override
 self.optimizer_cfg.add(weight_decay=0.02)
@@ -81,28 +67,41 @@ self.optimizer_cfg.add(weight_decay=0.02)
 # Inside Experiment.start(), before building the model
 self.model_cfg.optimizer_cls = self.optimizer_cfg.cls
 self.model_cfg.optimizer_args = self.optimizer_cfg.arguments()</code></pre>
-        <p>Use <code>arguments()</code> to pass all configured optimizer arguments, including ones added later. The model supplies its own parameters when it creates the optimizer. The bundled <code>JimmyExperiment</code> also accepts the original shared <code>dataset_cfg</code> and optimizer settings on <code>model_cfg</code>. Independent split configurations take priority when supplied.</p>
+        <p>Use <code>arguments()</code> to pass all configured optimizer arguments, including ones added later. The model supplies its own parameters when it creates the optimizer. The bundled <code>JimmyExperiment</code> also accepts the original shared <code>dataset_cfg</code> and optimizer settings on <code>model_cfg</code>. For new projects use the independent configurations throughout. Avoid mixing legacy and independent settings.</p>
         <ul>
           <li>The class lists use installed PyTorch optimizers and project classes derived from <code>JimmyModel</code> under <code>Models/</code> or <code>JimmyDataset</code> under <code>Datasets/</code>. Classes need importable module paths. Define constructor arguments explicitly.</li>
           <li>Constructor defaults are filled first. Literal project settings override them, and the edits saved with the job take precedence. Changing class rebuilds its fields. Enter tuples and lists as JSON arrays, such as <code>[0.9, 0.999]</code> for <code>betas</code>.</li>
           <li>The form reads Python syntax without importing project files. Computed settings, objects, callables and custom setup may need Python. Use <strong>train()</strong> for these cases, including custom scheduling, preprocessing and post-training tests. The built-in training path records the test configuration without evaluating the test set.</li>
         </ul>
+        <h3 id="templates">Reuse a template</h3>
+        <p>The repository includes a <code>SampleCNN</code> Experiment template. It uses the same ten epochs and early stopping threshold as <code>main.train()</code>. A template saves overrides in <code>TrainingTemplates.json</code> in the project root. Keep that file with your code snapshot.</p>
+        <pre><code>from Training import TrainingQueue
+
+queue = TrainingQueue()
+job = queue.add_experiment(
+    "SampleCNN", dir_name="higher_lr",
+    comments="Double the default learning rate.",
+    optimizer_cfg={"lr": 2e-5},
+)</code></pre>
+        <p>In <strong>Training Queue → Templates</strong>, choose <strong>Use</strong> to review a draft or <strong>New template</strong> to save a named configuration. A run name and comments can wait until submission. Saving, renaming or deleting a template leaves queued jobs unchanged. The editor also saves templates for discovered functions. In Python, pass an Experiment template name to <code>add_experiment</code> or a callable to <code>add</code>.</p>
+        <p>Each job stores the resolved parameters. While it is pending, <code>queue.update(job, optimizer_cfg={"weight_decay": 0.02})</code> keeps the current learning rate. Switching the optimizer class discards its previous arguments and loads defaults for the new class. The same rule applies to the model and each dataset.</p>
+
         <h3 id="train-entry">Write a discoverable train function</h3>
-        <p>Save a file such as <code>baseline.py</code> in the project root. Start Experiment Manager there with the project's Python interpreter. Open <a href="experiment-manager.html#queue">Training Queue → Add training</a>, choose <strong>train()</strong> if offered and select <code>baseline.train</code>. The bundled <code>main.py</code> follows the same convention.</p>
+        <p>Save a file such as <code>baseline.py</code> in the project root. Launch Experiment Manager there and choose <strong>Add training → train() → baseline.train</strong>. The bundled <code>main.py</code> follows the same convention.</p>
         <pre><code>from JimmyExperiment import JimmyExperiment
-from Models import SampleCNN
 
 EPOCHS = 10
 
-def train(run_name: str, *, comments: str, n_epochs: int = EPOCHS):
+def train(run_name: str, *, comments: str, n_epochs: int = EPOCHS,
+          lr: float = 1e-5, batch_size: int = 64):
     experiment = JimmyExperiment(comments=comments, dir_name=run_name)
-    experiment.model_cfg.cls = SampleCNN
-    experiment.dataset_cfg.set_name = "train"
-    experiment.constants["n_epochs"] = n_epochs
+    experiment.optimizer_cfg.lr = lr
+    experiment.train_set_cfg.batch_size = batch_size
+    experiment.constants.update(n_epochs=n_epochs, early_stop_lr=1e-6)
     return experiment.start()
 
 if __name__ == "__main__":
-    train(run_name="baseline", comments="Measure the initial MNIST accuracy.")</code></pre>
+    train(run_name="baseline", comments="Measure initial MNIST validation loss.")</code></pre>
         <ul>
           <li>Use one plain, synchronous <code>def train(...)</code> at module level. Keep it free of decorators and <code>yield</code>. Put direct launches under the main guard so importing the file cannot start a second run.</li>
           <li>Declare explicit parameters that accept keywords. A bare <code>*</code> can introduce keyword-only parameters. Positional-only parameters, <code>*args</code> and <code>**kwargs</code> are excluded from discovery. Type hints are optional. Here <code>run_name</code> and <code>comments</code> are required and <code>n_epochs</code> defaults to 10.</li>
@@ -115,7 +114,7 @@ if __name__ == "__main__":
 from main import train
 
 queue = TrainingQueue()
-queue.add(train, run_name="baseline", n_epochs=10)
+queue.add(train, run_name="baseline_call", n_epochs=10)
 short = queue.add(train, run_name="short", n_epochs=3)
 print(queue)</code></pre>
         <p>The first addition starts a background worker. The submitting process may exit. Use <code>from JimmyTorch.Training import TrainingQueue</code> when the framework is inside another project. Import that project's training function from its own module.</p>
@@ -138,13 +137,13 @@ queue.resume()</code></pre>
           <tr><td><code>queue.stop(job)</code></td><td>Request a graceful interrupt for the identified running job and pause future launches. Check existing checkpoints before deciding how to continue.</td></tr>
           <tr><td><code>queue.history()</code></td><td>All finished records, newest first. Inspect <code>exit_code</code>, <code>error</code> and the combined output log. A failed call leaves the next job eligible to start.</td></tr>
         </tbody></table></div>
-        <h3>Prepare your training function</h3>
+        <h3>Execution and recovery</h3>
         <ul>
-          <li>Use a synchronous top-level function in an importable Python file. Keep launch code under <code>if __name__ == "__main__":</code>. Build datasets and models inside the function. Call it with named arguments.</li>
           <li>Use strings, finite numbers, booleans, <code>None</code>, paths, tuples, lists and string-keyed dictionaries. The queue saves the supplied values and defaults. It rejects lambdas, closures and live model instances. The caller receives a job ID. The trainer stays in the child process.</li>
           <li>Give each new run its own directory. Existing <code>new</code>, <code>resume</code> and <code>replace</code> behavior remains under the control of your experiment. Let failures propagate so the worker can record the exit code.</li>
           <li>The queue remembers the interpreter, working directory and module location. It imports the code in that location when the job starts. For frozen code, submit from a retained snapshot and share the same <code>Runs</code> directory. Keep credentials out of arguments and logs.</li>
         </ul>
+        <p>Queue state and combined terminal logs live under <code>Runs/.queue/</code>. Check <code>queue.history()</code> and the log after a crash. A surviving child keeps its lock. Once it exits, review any interrupted job before calling <code>queue.resume()</code>. The worker never retries a failed or interrupted job automatically.</p>
         <div class="callout warning"><strong>One local queue per resolved run root.</strong>Use <code>TrainingQueue(runs_root)</code> and the dashboard's matching <code>--runs-root</code>. Your training function still controls its output locations. The worker waits for existing writer locks under the standard dataset/model/run layout. A separate direct launcher can still start work independently. Finish existing batch scripts before switching to the queue.</div>
       </section>
 
@@ -153,12 +152,13 @@ queue.resume()</code></pre>
           <tr><td><code>n_epochs</code></td><td><code>100</code></td><td>Maximum number of epochs.</td></tr>
           <tr><td><code>moving_avg</code></td><td><code>100</code></td><td>Window for reported training losses.</td></tr>
           <tr><td><code>eval_interval</code></td><td><code>1</code></td><td>Evaluate at this interval (zero-based epochs) and on the final epoch, including normal early stopping.</td></tr>
+          <tr><td><code>early_stop_lr</code></td><td><code>0.0</code></td><td>Disabled by default. The SampleCNN template and main.train use 1e-6.</td></tr>
           <tr><td><code>save_dir</code></td><td><code>None</code></td><td>Base checkpoint directory; the run name is appended when supplied.</td></tr>
           <tr><td><code>log_dir</code></td><td><code>None</code></td><td>Base log directory; defaults to the resolved save directory.</td></tr>
           <tr><td><code>experiment_manager_server_port</code></td><td><code>9000</code></td><td>Port to which the training-side client reports.</td></tr>
           <tr><td><code>enable_tensorboard</code></td><td><code>False</code></td><td>Create TensorBoard events alongside the SQLite run record.</td></tr>
         </tbody></table></div>
-        <p>Additional <code>JimmyTrainer</code> options—including <code>early_stop_lr</code>, <code>progress_show_recent_steps</code>, <code>progress_refresh_interval</code>, and <code>progress_host</code>—can be added to <code>experiment.constants</code>.</p>
+        <p>Additional <code>JimmyTrainer</code> options—including <code>progress_show_recent_steps</code>, <code>progress_refresh_interval</code>, and <code>progress_host</code>—can be added to <code>experiment.constants</code>.</p>
       </section>
 
       <section class="section" aria-labelledby="loop"><h2 id="loop">Loop, scheduler, and checkpoint policy</h2>
@@ -174,13 +174,15 @@ queue.resume()</code></pre>
       </section>
 
       <section class="section" aria-labelledby="resume"><h2 id="resume">Resume and test</h2>
-        <pre><code># Load model state before the optimizer is created.
-trainer = experiment.start("Runs/.../last.pth")
+        <pre><code>from JimmyExperiment import JimmyExperiment
 
-# Test independently; the result has one row per test batch.
-test_set = experiment.dataset_cfg.build()
-report = experiment.test(trainer.model, test_set)
+experiment = JimmyExperiment(comments="Continue from the baseline weights.", dir_name="continued")
+trainer = experiment.start("Runs/MNISTSampleDataset/SampleCNN/sample_cnn_baseline/last.pth")
+
+# Explicit testing returns one row per batch.
+report = experiment.test(trainer.model, experiment.test_set_cfg.build())
 report.to_csv("test-report.csv", index=False)</code></pre>
+        <p>To continue in the existing run directory, set <code>experiment.run_mode = "resume"</code> and use its original name and checkpoint. Weights are restored. The optimizer and scheduler start fresh.</p>
         <p><code>JimmyExperiment.test()</code> calls <code>model.testStep</code> and returns a pandas <code>DataFrame</code> containing each declared evaluation metric per batch.</p>
       </section>
 

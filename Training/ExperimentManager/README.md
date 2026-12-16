@@ -2,12 +2,12 @@
 
 ## Training queue
 
-**Templates** manages project-local `TrainingTemplates.json`. Save a named Experiment configuration or discovered training function without launching. Keep this file with the source snapshot. **Use** opens a draft. Python’s `queue.add_experiment("baseline", dir_name="trial", comments="Check the new seed", constants={"random_seed": 3408})` actually submits an Experiment job. Use only declared settings. A pending `queue.update` merges individual fields of the same class. Changing class resets its arguments. Renaming or deleting a template leaves existing jobs intact.
+**Templates** manages project-local `TrainingTemplates.json`. Save a named Experiment configuration or discovered training function without launching. Keep this file with the source snapshot. **Use** opens a draft. Python’s `queue.add_experiment("SampleCNN", dir_name="trial", comments="Try a smaller batch", train_set_cfg={"batch_size": 32})` actually submits an Experiment job. The bundled SampleCNN template is available when launched from the JimmyTorch root. Embedded projects define their own templates in the outer project root. Use only declared settings. A pending `queue.update` merges individual fields of the same class. Changing class resets its arguments. Renaming or deleting a template leaves existing jobs intact.
 
 On localhost, select **Training Queue** on the right edge of **Current Training**.
 The badge counts waiting jobs. Open the queue to manage pending calls, then
 select **Current Training** on the left to return to live metrics and controls
-for the running job. Select a finished experiment in the run tree to inspect
+for the running job. **Terminal Log** opens the latest output. Queue dialogs keep the background page in place while the parameter columns scroll. Select a finished experiment in the run tree to inspect
 its log or queue another call with similar settings.
 
 Start the server in the trusted project root with the project's interpreter.

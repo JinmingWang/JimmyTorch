@@ -1,104 +1,97 @@
-from JimmyTrainer import JimmyTrainer
+"""Single-process experiment shared by main.train and the queue's Experiment editor."""
+
+from copy import copy
+from datetime import datetime
+import inspect
+import os
+
+import pandas as pd
+from rich import print as rprint
+import torch
+
 from Datasets import DEVICE, MNISTSampleDataset
-from Models import *
-from Training import *
+from DynamicConfig import DynamicConfig
+from JimmyTrainer import JimmyTrainer
+from Models import SampleCNN
 from Training.ExperimentManager import ExperimentLogger, DEFAULT_SERVER_PORT
 from Training.ExperimentManager.model_profile import record_model_profile
-import torch
-from typing import *
-from DynamicConfig import DynamicConfig
-from datetime import datetime
-import os
-from rich import print as rprint
-import pandas as pd
 
 
 class JimmyExperiment:
-    """
-    This is an example of an experiment class that defines the hyperparameters and constants for the experiment.
-    For other type of experiments, or your customized trainer, you should write a new experiment class to accommodate
-    the new set of hyperparameters and constants.
-    """
+    """Configure an experiment without building the model or loading any data."""
 
     def __init__(self, comments: str, dir_name: str = None):
         self.comments = comments
         self.run_mode = "new"
         self.dir_name = dir_name if dir_name is not None else datetime.now().strftime("%y%m%d_%H%M%S")
 
-        self.model_cfg = DynamicConfig(SampleCNN,
-                                       optimizer_cls=torch.optim.Adam,
-                                       optimizer_args={"lr": 1e-5},
-                                       mixed_precision=False,
-                                       compile_model=False,
-                                       clip_grad=0.0)
+        # The editor reads these assignments without importing project code.
+        self.optimizer_cfg = DynamicConfig(torch.optim.Adam, lr=1e-5)
+        self.model_cfg = DynamicConfig(SampleCNN, mixed_precision=False, compile_model=False, clip_grad=0.0)
+        self.train_set_cfg = DynamicConfig(MNISTSampleDataset, set_name="train", batch_size=64, shuffle=True)
+        self.eval_set_cfg = DynamicConfig(MNISTSampleDataset, set_name="eval", batch_size=64, shuffle=False)
+        self.test_set_cfg = DynamicConfig(MNISTSampleDataset, set_name="test", batch_size=64, shuffle=False)
 
-
-        self.dataset_cfg = DynamicConfig(MNISTSampleDataset,
-                                        batch_size=64,
-                                        drop_last=False,
-                                        shuffle=True)
-
-        # Optional independent overrides. Existing scripts can keep using
-        # dataset_cfg and the optimizer arguments on model_cfg.
-        self.optimizer_cfg = None
-        self.train_set_cfg = None
-        self.eval_set_cfg = None
-        self.test_set_cfg = None
-
-        # The default hyperparameters for the experiment.
         self.lr_scheduler_cfg = DynamicConfig(torch.optim.lr_scheduler.ReduceLROnPlateau,
-                                            mode='min',
-                                            factor=0.5,
-                                            threshold=1e-7,
-                                            patience=10)
-
-        # Other constants for the experiment.
+                                              mode="min", factor=0.5, threshold=1e-7, patience=10)
         self.constants = {
             "n_epochs": 100,
             "moving_avg": 100,
             "eval_interval": 1,
+            "early_stop_lr": 0.0,
             "save_dir": None,
             "log_dir": None,
             "experiment_manager_server_port": DEFAULT_SERVER_PORT,
             "enable_tensorboard": False,
         }
 
-        # Allow trainer type selection for different training paradigms
         self.trainer_type = JimmyTrainer
 
+        # Compatibility for scripts that still customize one shared dataset_cfg.
+        self.dataset_cfg = copy(self.train_set_cfg)
+        self.dataset_cfg.remove("set_name")
+        self._dataset_defaults = vars(self.dataset_cfg).copy()
+
+    def _training_configs(self):
+        if vars(self.dataset_cfg) == self._dataset_defaults:
+            return self.train_set_cfg, self.eval_set_cfg
+        train, validation = copy(self.dataset_cfg), copy(self.dataset_cfg)
+        train.set_name, validation.set_name = "train", "eval"
+        return train, validation
+
+    def _model_config(self):
+        cfg = copy(self.model_cfg)
+        # Older models may configure their own optimizer and accept no optimizer keywords.
+        params = inspect.signature(cfg.cls).parameters
+        if "optimizer_cls" in params or any(p.kind == p.VAR_KEYWORD for p in params.values()):
+            if not hasattr(cfg, "optimizer_cls"):
+                cfg.optimizer_cls = self.optimizer_cfg.cls
+            if not hasattr(cfg, "optimizer_args"):
+                cfg.optimizer_args = self.optimizer_cfg.arguments()
+        return cfg
 
     def __str__(self):
+        train, validation = self._training_configs()
         return (f"Experiment{{\n"
-                f"\tdataset={self.dataset_cfg}\n"
+                f"\toptimizer={self.optimizer_cfg}\n"
                 f"\tmodel={self.model_cfg}\n"
+                f"\ttrain_set={train}\n"
+                f"\teval_set={validation}\n"
+                f"\ttest_set={self.test_set_cfg}\n"
                 f"\tlr_scheduler={self.lr_scheduler_cfg}\n"
                 f"\tconstants={self.constants}\n}}")
 
-
-    def __repr__(self):
-        return self.__str__()
-
+    __repr__ = __str__
 
     def start(self, checkpoint: str = None) -> JimmyTrainer:
-        """
-        Start the experiment with the given comments.
-        :param checkpoint: The checkpoint to load the model from.
-        :return: A `JimmyTrainer` object with almost everything during a training session.
-        """
-        rprint(f"[#00ff00]--- Start Experiment \"{self.comments}\" ---[/#00ff00]")
+        """Train, validate and profile one run. Testing is a separate, explicit call."""
+        rprint(f'[#00ff00]--- Start Experiment "{self.comments}" ---[/#00ff00]')
+        train_cfg, eval_cfg = self._training_configs()
+        train_set = train_cfg.build()
+        eval_set = eval_cfg.build()
 
-        if self.train_set_cfg is None:
-            self.dataset_cfg.set_name = "train"
-        train_set = (self.train_set_cfg or self.dataset_cfg).build()
-        if self.eval_set_cfg is None:
-            self.dataset_cfg.set_name = "eval"
-        eval_set = (self.eval_set_cfg or self.dataset_cfg).build()
-
-        if self.optimizer_cfg is not None:
-            self.model_cfg.optimizer_cls = self.optimizer_cfg.cls
-            self.model_cfg.optimizer_args = self.optimizer_cfg.arguments()
-        model = self.model_cfg.build().to(DEVICE)
-
+        model_cfg = self._model_config()
+        model = model_cfg.build().to(DEVICE)
         if self.run_mode == "resume" and checkpoint is None:
             raise ValueError("Resuming a run requires a checkpoint")
         if checkpoint is not None:
@@ -107,9 +100,6 @@ class JimmyExperiment:
         model.initialize()
         self.lr_scheduler_cfg.optimizer = model.optimizer
         lr_scheduler = self.lr_scheduler_cfg.build()
-
-        trainer_kwargs = {"train_set": train_set, "eval_set": eval_set, "model": model, "lr_scheduler": lr_scheduler}
-        trainer_kwargs.update(self.constants)
 
         # Create Experiment directories with custom or auto-generated name
         if self.constants["save_dir"] is None:
@@ -148,26 +138,22 @@ class JimmyExperiment:
             exp_logger.set_model_arch(str(model))
             exp_logger.log_parameter_count(model)
             exp_logger.log_hparams({
-                "dataset": str(self.train_set_cfg or self.dataset_cfg),
-                **{k: str(v) for k, v in (("train_set", self.train_set_cfg), ("eval_set", self.eval_set_cfg),
-                                          ("test_set", self.test_set_cfg)) if v is not None},
-                "model": str(self.model_cfg),
+                "dataset": str(train_cfg),
+                "train_set": str(train_cfg),
+                "eval_set": str(eval_cfg),
+                "test_set": str(self.test_set_cfg),
+                "model": str(model_cfg),
                 "lr_scheduler": str(self.lr_scheduler_cfg),
                 **{k: v for k, v in self.constants.items() if k not in ("save_dir", "log_dir")},
             })
 
-            trainer_kwargs["log_dir"] = self.constants['log_dir']
-            trainer_kwargs["save_dir"] = self.constants['save_dir']
-            trainer_kwargs["exp_logger"] = exp_logger
-            # Bridge to the trainer's existing progress_port param until Stage 2 lands.
+            trainer_kwargs = dict(self.constants)
             trainer_kwargs["progress_port"] = trainer_kwargs.pop("experiment_manager_server_port")
-
-            trainer = self.trainer_type(**trainer_kwargs)
+            trainer = self.trainer_type(train_set=train_set, eval_set=eval_set, model=model,
+                                        lr_scheduler=lr_scheduler, exp_logger=exp_logger, **trainer_kwargs)
             trainer.start()
-            record_model_profile(self.model_cfg, model, eval_set, self.constants["log_dir"], self.constants["save_dir"])
-
+            record_model_profile(model_cfg, model, eval_set, self.constants["log_dir"], self.constants["save_dir"])
             return trainer
-
 
     def test(self, model, test_set) -> pd.DataFrame:
         """
@@ -188,5 +174,3 @@ class JimmyExperiment:
 
         test_report = pd.DataFrame.from_dict({name: test_losses[name].cpu().numpy() for name in model.eval_loss_names})
         return test_report
-
-

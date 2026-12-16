@@ -38,8 +38,11 @@ cd JimmyTorch</code></pre>
       </section>
 
       <section class="section" aria-labelledby="monitor"><h2 id="monitor">2. Start the optional monitor</h2>
-        <p>Start one standalone service for the working directory. It serves the dashboard and reads the run tree under <code>./Runs</code>.</p>
-        <pre><code>python -m Training.ExperimentManager</code></pre>
+        <p>Install <code>aiohttp</code> and build the dashboard with Node.js and npm from the repository root. Rebuild after frontend changes. The dashboard reads the run tree under <code>./Runs</code>.</p>
+        <pre><code>python -m pip install aiohttp
+npm --prefix Training/ExperimentManager/frontend ci
+npm --prefix Training/ExperimentManager/frontend run build
+python -m Training.ExperimentManager</code></pre>
         <p>Open <a href="http://127.0.0.1:9000">http://127.0.0.1:9000</a>. To choose another run directory or starting port:</p>
         <pre><code>python -m Training.ExperimentManager \
   --runs-root /path/to/project/Runs \
@@ -50,10 +53,21 @@ cd JimmyTorch</code></pre>
 
       <section class="section" aria-labelledby="run"><h2 id="run">3. Run the included experiment</h2>
         <pre><code>python main.py</code></pre>
-        <p>The sample downloads MNIST through <code>torchvision</code>, trains <code>SampleCNN</code>, then evaluates the best checkpoint. It therefore needs network access on its first run and may use the detected CUDA device.</p>
+        <p>The sample downloads MNIST through <code>torchvision</code>, trains <code>SampleCNN</code> for up to 10 epochs, then tests the best checkpoint. It uses the first 54,000 training images for training, the remaining 6,000 for validation and the separate test split for the final report. It therefore needs network access on its first run and may use the detected CUDA device.</p>
+      </section>
+
+      <section class="section" aria-labelledby="queue"><h2 id="queue">Run the example in the background</h2>
+        <p>For a queued run, open <strong>Training Queue → Templates → SampleCNN → Use</strong> on localhost. Supply a fresh directory name and comments, then choose <strong>Add to queue</strong>. The same submission from a Python session in the project root is shown below.</p>
+        <pre><code>from Training import TrainingQueue
+
+queue = TrainingQueue()
+job = queue.add_experiment("SampleCNN", dir_name="mnist_trial", comments="Check the baseline.")
+print(queue)</code></pre>
+        <p>The worker runs training, validation and profiling. Only the direct <code>python main.py</code> script also runs the separate test step. See <a href="training.html#queue">Python queue controls</a> and <a href="experiment-manager.html#queue">dashboard controls</a>.</p>
       </section>
 
       <section class="section" aria-labelledby="output"><h2 id="output">4. Inspect the run</h2>
+        <p>For <code>python main.py</code>, look in the directory below. Queued runs use the name supplied at submission.</p>
         <pre><code class="file-tree">Runs/
 └── MNISTSampleDataset/
     └── SampleCNN/
@@ -61,6 +75,7 @@ cd JimmyTorch</code></pre>
             ├── best.pth
             ├── last.pth
             ├── comments.txt
+            ├── test_report_test.csv
             ├── model_arch.txt
             └── status_and_log.sqlite</code></pre>
         <p>TensorBoard event files are added only when <code>enable_tensorboard</code> is true. The SQLite file is the Experiment Manager's durable record for metadata, scalars, and figures.</p>

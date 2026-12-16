@@ -1,7 +1,16 @@
+"""The example training loop works identically in a queue worker and in direct calls."""
+
+import inspect
+import os
+from typing import Any, Optional
+
+import matplotlib.pyplot as plt
+from rich import print as rprint
 import torch
-import torch.nn as nn
+
 from Datasets import DEVICE, JimmyDataset, MultiThreadLoader
-from Training import *
+from Models import JimmyModel
+from Training import MovingAvg, TensorBoardManager
 from Training.ExperimentManager import (
     ExperimentLogger,
     ExperimentManagerClient,
@@ -10,13 +19,6 @@ from Training.ExperimentManager import (
     STATUS_EVALUATING,
     STATUS_TRAINING,
 )
-from Models import JimmyModel, SampleCNN
-import matplotlib.pyplot as plt
-from datetime import datetime
-import os
-from rich import print as rprint
-from typing import Dict, Any, Optional
-import inspect
 
 
 class JimmyTrainer:
@@ -39,23 +41,12 @@ class JimmyTrainer:
                  progress_port: int = 9000,
                  exp_logger: Optional[ExperimentLogger] = None,
                  enable_tensorboard: bool = False) -> None:
+        """Run trainStep on training batches and evalStep on validation batches.
+
+        The experiment builds both datasets, initializes the model's optimizer
+        and passes in its scheduler. eval_interval counts epochs. The final
+        epoch is evaluated once, including normal learning-rate early stopping.
         """
-        Initialize the trainer with a dataset, model, optimizer, and comments.
-
-        :param train_set: A `JimmyDataset` object that provides the training data. It must return a dictionary containing the input data and target labels.
-        :param model: A `JimmyModel` object. The model must implement a `forwardBackward` function that returns a dictionary of loss and output, and must have a `loss_names` attribute that lists the keys of the loss dictionary.
-        :param optimizer: A PyTorch optimizer used to update the model parameters.
-        :param lr_scheduler: A learning rate scheduler. It can be a `JimmyLRScheduler` or a PyTorch learning rate scheduler. The scheduler must implement an `update` method that takes the current loss as an argument.
-        :param log_dir: A string specifying the directory where the training logs will be saved.
-        :param save_dir: A string specifying the directory where the model checkpoints will be saved.
-        :param moving_avg: An integer specifying the window size for calculating the moving average of the loss. Default is 100.
-        :param eval_interval: An integer specifying the interval (in epochs) for validation. The final epoch is always evaluated.
-        :param early_stop_lr: A float specifying the learning rate threshold for early stopping. Default is 0.0 (no early stopping).
-
-        :param progress_show_recent_steps: show recent steps in GUI
-        :param progress_refresh_interval: refresh interval for GUI (in seconds)
-        """
-
         self.train_set = train_set
         self.eval_set = eval_set
         self.model = model
@@ -84,11 +75,7 @@ class JimmyTrainer:
 
 
     def start(self) -> None:
-        """
-        Train the model for a specified number of epochs.
-
-        :param epochs: The number of epochs to train the model.
-        """
+        """Train synchronously and save best.pth and last.pth on validation."""
         pm_log_tags = self.model.train_loss_names + ["LR"]
         tm_log_tags = self.model.train_loss_names + self.model.eval_loss_names + ["LR"]
 
@@ -157,7 +144,8 @@ class JimmyTrainer:
                 pm.mark_learning_rate_applied(self.model.lr)
 
                 should_stop = self.early_stop_lr > 0 and self.model.lr < self.early_stop_lr
-                if epoch % self.eval_interval == 0 or epoch + 1 == self.n_epochs or should_stop:
+                final_epoch = epoch + 1 == self.n_epochs or should_stop
+                if final_epoch or epoch % self.eval_interval == 0:
                     if self.exp_logger is not None:
                         self.exp_logger.set_status(STATUS_EVALUATING)
                     pm.set_status(STATUS_EVALUATING)
@@ -209,7 +197,7 @@ class JimmyTrainer:
         
         :param dataset: The dataset to evaluate on.
         :param compute_avg: Whether to compute and return the average loss over the dataset. If False, returns the loss for each batch.
-        :param pm: An optional ProgressManager to update during evaluation.
+        :param pm: An optional ExperimentManagerClient to update during evaluation.
         :param tm: An optional TensorBoardManager to log visualizations during evaluation.
         :return: A dictionary of average losses if compute_avg is True, otherwise a dictionary of loss arrays for each batch.
         """
