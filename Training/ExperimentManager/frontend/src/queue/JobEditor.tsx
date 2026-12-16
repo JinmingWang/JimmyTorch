@@ -36,7 +36,7 @@ export function LogViewer({ job, close }: { job: Job; close(): void }) {
     return () => { cancelled = true; };
   }, [job.id, tick]);
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [text]);
-  return <Dialog title={"Log · " + jobTitle(job)} close={close}>
+  return <Dialog title={"Terminal Log · " + jobTitle(job)} close={close}>
     {job.error && <p role="alert">{job.error}</p>}
     <pre ref={log}>{text}</pre>
     <div className="queue-footer"><small>{job.log_path}</small>

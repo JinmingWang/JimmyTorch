@@ -59,8 +59,8 @@ python -m Training.ExperimentManager</code></pre>
         </figure>
         <ul>
           <li><strong>Edit</strong> reopens the job's original editor and keeps its queue position. For function calls, expand <strong>Optional parameters</strong> to override defaults. Use <strong>Duplicate</strong> to start from earlier settings and give the new run a fresh name.</li>
-          <li><strong>Pause</strong> holds future launches. In <strong>Current Training</strong>, use <strong>Log</strong> to inspect output or <strong>Stop</strong> to interrupt a queue job and pause future launches. A direct training run cannot be stopped here.</li>
-          <li>In <strong>Current Training</strong>, <strong>View run</strong> opens the linked experiment. A job can still be profiling after the training panel reports completion. The next launch waits for process exit. Jobs leave the waiting list when they start. Select their experiment in the run tree to open <strong>Training log</strong> or <strong>Queue similar</strong>. The log viewer shows the last 64 KiB.</li>
+          <li><strong>Pause</strong> holds future launches. In <strong>Current Training</strong>, use <strong>Terminal Log</strong> to inspect output or <strong>Stop</strong> to interrupt a queue job and pause future launches. A direct training run cannot be stopped here.</li>
+          <li>A job can still be profiling after the training panel reports completion. The next launch waits for process exit. Jobs leave the waiting list when they start. Select their experiment in the run tree to open <strong>Training log</strong> or <strong>Queue similar</strong>. The log viewer shows the last 64 KiB.</li>
           <li>Changes from Python and other tabs appear automatically. If the queue changes during an edit, review the current job before retrying. The worker continues when the dashboard closes.</li>
         </ul>
         <p>After a worker crash, a surviving training process continues to hold its lock. Wait until it exits. Review interrupted attempts and use <strong>Resume</strong> to continue pending work. Failed and interrupted jobs are never retried automatically.</p>

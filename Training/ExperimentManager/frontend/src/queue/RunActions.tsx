@@ -21,10 +21,6 @@ export function CurrentJobActions() {
   const [error, setError] = useState("");
   if (unavailable) return null;
   const job = data?.jobs.find(j => j.status === "running" || j.status === "stopping");
-  const run = job?.run;
-  const url = run && "/?" + new URLSearchParams({
-    dataset: run.dataset, model: run.model, run: run.run_name,
-  }).toString();
 
   async function stop() {
     if (!job || !data || !confirm("Interrupt " + jobTitle(job) + " and pause the queue? Existing outputs will be kept.")) return;
@@ -36,8 +32,7 @@ export function CurrentJobActions() {
   return <>
     {job && <div className="queue-actions current-job">
       {job.id !== liveId && <span>Queue job · {jobTitle(job)}</span>}
-      {url && <a href={url} target="_blank" rel="noreferrer">View run ↗</a>}
-      <button onClick={() => setOpen({ job, log: true })}>Log</button>
+      <button onClick={() => setOpen({ job, log: true })}>Terminal Log</button>
       <button onClick={() => setOpen({ job, log: false })}>Duplicate</button>
       <button className="q-danger" disabled={busy || job.status === "stopping" || !data?.worker}
         onClick={() => void stop()}>{job.status === "stopping" ? "Stopping…" : "Stop"}</button>
