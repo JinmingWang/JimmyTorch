@@ -1,3 +1,4 @@
+import { useLanguage } from "../../language";
 import { useRef } from "react";
 import { useUIStore } from "../../state/uiStore";
 import { SKIP_COUNTS } from "./downsample";
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export function CurveCard({ tag, runKeys }: Props) {
+  const { tr } = useLanguage();
   const savedSkip = useUIStore((s) => s.skipInitial[tag] ?? 0);
   const skipInitial = SKIP_COUNTS.includes(savedSkip) ? savedSkip : 0;
   const smoothing = useUIStore((s) => s.smoothing[tag] ?? 0);
@@ -34,9 +36,9 @@ export function CurveCard({ tag, runKeys }: Props) {
   return (
     <div className={["curve-card", fullscreen ? "expanded" : ""].filter(Boolean).join(" ")}>
       <CurveToolbar tag={tag} skipInitial={skipInitial} hasLive={hasLive} doReset={() => reset.current?.()} />
-      {error && <div role="alert">History unavailable. Click Refresh to retry.</div>}
+      {error && <div role="alert">{tr("History unavailable. Click Refresh to retry.")}</div>}
       {allSkipped ? <div className="curve-plot-wrap">
-        <div className="curve-empty">No points left. Lower Skip below {maxPoints} to show the curve.</div>
+        <div className="curve-empty">{tr("No points left. Lower Skip below")} {maxPoints} {tr("to show the curve.")}</div>
       </div> : <UPlotWrap
         key={skipInitial}
         reset={reset}

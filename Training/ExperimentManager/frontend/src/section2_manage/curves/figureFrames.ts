@@ -1,7 +1,8 @@
+import { useLanguage, type Message } from "../../language";
 import { figureBlobUrl, type RunNode } from "../../api/rest";
 
 export type Source = { node: RunNode; steps: number[]; error?: boolean };
-export type Frame = { node: RunNode; step?: number; image?: HTMLImageElement; message?: string };
+export type Frame = { node: RunNode; step?: number; image?: HTMLImageElement; message?: Message };
 
 export function nearestStep(steps: number[], target: number): number | undefined {
   return steps.reduce<number | undefined>((best, s) =>
@@ -46,6 +47,7 @@ export function drawDifference(canvas: HTMLCanvasElement, a: HTMLImageElement, b
 
 // A fixed canvas size across steps lets the same renderer serve PNG and video exports.
 export function drawGrid(canvas: HTMLCanvasElement, frames: Frame[], tag: string, target: number) {
+  const { tr, zh } = useLanguage.getState();
   const columns = Math.min(3, Math.ceil(Math.sqrt(frames.length)));
   const rows = Math.ceil(frames.length / columns);
   const w = Math.min(900, Math.floor(3200 / columns));
@@ -57,14 +59,14 @@ export function drawGrid(canvas: HTMLCanvasElement, frames: Frame[], tag: string
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#10211e";
   ctx.font = "bold 24px sans-serif";
-  ctx.fillText(tag + "   /   Target step " + target, 18, 36, canvas.width - 36);
+  ctx.fillText(tag + (zh ? "   /   目标步 " : "   /   Target step ") + target, 18, 36, canvas.width - 36);
   frames.forEach(({ node, image, step, message }, i) => {
     const x = i % columns * w, y = Math.floor(i / columns) * h + 56;
     ctx.fillStyle = "#163b35";
     ctx.font = "bold 19px sans-serif";
     ctx.fillText(node.model + "   /   " + node.run_name, x + 18, y + 24, w - 36);
     ctx.font = "17px monospace";
-    ctx.fillText(node.dataset + "   /   " + (message ?? "Step " + step), x + 18, y + 48, w - 36);
+    ctx.fillText(node.dataset + "   /   " + (message ? tr(message) : tr("Step") + " " + step), x + 18, y + 48, w - 36);
     if (image) {
       const k = Math.min((w - 36) / image.naturalWidth, (h - 72) / image.naturalHeight);
       const iw = image.naturalWidth * k, ih = image.naturalHeight * k;

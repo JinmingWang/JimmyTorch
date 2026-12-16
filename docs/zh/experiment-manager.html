@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+
+<html data-theme="dark" lang="zh-CN">
+<head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><meta content="启动 JimmyTorch 实验管理器，了解服务端、客户端与 SQLite 存储。" name="description"/><title>实验管理器 · JimmyTorch</title><link href="../assets/images/jimmytorch-mark.svg" rel="icon" type="image/svg+xml"/><link href="../assets/css/site.css" rel="stylesheet"/><script defer="" src="../assets/js/site.js"></script></head>
+<body>
+<a class="skip-link" href="#content">跳至正文</a><header class="site-header"><div class="header-inner"><a class="brand" href="index.html"><img alt="" src="../assets/images/jimmytorch-mark.svg"/><span>JimmyTorch 文档</span></a><div class="header-actions"><a class="button" href="https://github.com/JinmingWang/JimmyTorch">GitHub</a><button aria-controls="docs-navigation" aria-expanded="false" class="nav-toggle" data-nav-toggle="" type="button">菜单</button><button aria-label="使用浅色主题" class="icon-button" data-theme-toggle="" type="button">☀</button><a class="button language-switch" data-language-switch href="../experiment-manager.html" lang="en" hreflang="en">English</a></div></div></header>
+<div class="docs-shell"><aside class="sidebar" id="docs-navigation"><nav aria-label="文档导航"><p class="sidebar-label">快速入门</p><a href="index.html">概览</a><a href="getting-started.html">开始使用</a><p class="sidebar-label">核心流程</p><a href="datasets.html">数据集</a><a href="models.html">模型</a><a href="training.html">训练与评估</a><a aria-current="page" href="experiment-manager.html">实验管理器</a><p class="sidebar-label">参考资料</p><a href="utilities.html">专用工具</a><a href="api.html">API 参考</a></nav></aside>
+<main class="docs-main" id="content">
+<header class="page-head"><p class="eyebrow">核心流程 / 监控</p><h1>实验管理器</h1><p class="lede">独立的本地服务将当前训练的实时状态与历次运行的持久记录集中展示。面板提供监控与操作入口，训练循环由训练器控制。</p></header>
+<section aria-labelledby="start" class="section"><h2 id="start">启动服务</h2>
+<p>在仓库根目录安装 <code>aiohttp</code>，构建前端并启动服务。</p>
+<pre><code>python -m pip install aiohttp
+npm --prefix Training/ExperimentManager/frontend ci
+npm --prefix Training/ExperimentManager/frontend run build
+python -m Training.ExperimentManager</code></pre>
+<p>修改前端后需重新构建，修改后端后需重启服务。如果 JimmyTorch 嵌在其他项目中，请在外层项目根目录启动 <code>python -m JimmyTorch.Training.ExperimentManager</code>，以便队列使用该项目的入口与模板。</p>
+<p>默认主机为 <code>127.0.0.1</code>，起始端口为 <code>9000</code>。默认运行根目录为 <code>./Runs</code>，相对于执行命令时的工作目录解析。</p>
+<pre><code>python -m Training.ExperimentManager \
+  --runs-root /path/to/project/Runs \
+  --host 127.0.0.1 \
+  --port 9000</code></pre>
+<div class="callout warning"><strong>确保客户端端口一致。</strong>指定端口被占用时，服务端会逐个递增端口号寻找空闲端口。训练客户端始终使用配置中的固定端口。如果服务显示的端口不是 9000，请将 <code>experiment.constants["experiment_manager_server_port"]</code> 设为实际端口。</div>
+</section>
+<section aria-labelledby="architecture" class="section"><h2 id="architecture">三个独立的组件</h2>
+<div class="feature-grid three">
+<article class="feature-card"><span class="number">01</span><h3>本地日志</h3><p><code>ExperimentLogger</code> 将运行元数据、标量采样和 PNG 图像同步写入本次运行的 SQLite 文件。</p></article>
+<article class="feature-card"><span class="number">02</span><h3>实时客户端</h3><p><code>ExperimentManagerClient</code> 在后台线程中发送当前进度并轮询学习率变更请求。</p></article>
+<article class="feature-card"><span class="number">03</span><h3>服务与界面</h3><p>aiohttp 服务提供 REST 和 WebSocket 接口、扫描运行历史，并托管构建好的 React 面板。</p></article>
+</div>
+<p>客户端会捕获 HTTP 错误，因此监控服务不可用时，训练仍可正常进行。实时面板仅展示最近注册的运行，历史数据从各次运行的数据库读取。</p>
+</section>
+<section aria-labelledby="live" class="section"><h2 id="live">当前训练</h2>
+<p>面板截图采用示例运行和模拟的资源数据。点击任意图片可查看原图。</p>
+<figure class="guide-figure">
+<a href="../assets/images/experiment-manager/progress.webp"><img alt="当前训练总进度为 20,156/59,080 步，第 14 个 epoch 为 955/1,477 步。已用与剩余时间共用一张卡片，GPU 读数位于下方。" height="955" loading="lazy" src="../assets/images/experiment-manager/progress.webp" width="2064"/></a>
+<figcaption>总进度为 34.12%。第二条进度条在每个 epoch 开始时重置，当前第 14 个 epoch 已完成 64.66%。下方的吞吐量表示每秒训练迭代次数。</figcaption>
+</figure>
+<h3>调整学习率</h3>
+<div class="guide-detail">
+<figure class="guide-figure">
+<a href="../assets/images/experiment-manager/learning-rate.webp"><img alt="学习率卡片左侧显示已生效的学习率及其历史，右侧显示待应用值和应用按钮。" height="198" loading="lazy" src="../assets/images/experiment-manager/learning-rate.webp" width="737"/></a>
+<figcaption>当前生效的学习率为 0.0002925，请求的 0.0002 尚待应用。</figcaption>
+</figure>
+<div><p>输入有限正数并点击<strong>应用</strong>。客户端轮询到请求后，会在下一个训练 batch 开始前更新优化器的第一个参数组。</p>
+<p>查看<strong>已生效</strong>的值确认变更。调度器仍可能按原定的 epoch 周期再次调整学习率。</p></div>
+</div>
+</section>
+<section aria-labelledby="queue" class="section"><h2 id="queue">训练队列</h2>
+<p>面板默认展开<strong>当前训练</strong>。在本机访问时，点击右侧的<strong>训练队列</strong>即可滑入等待列表。角标仅统计等待中的任务。点击左侧的<strong>当前训练</strong>返回实时控制区。</p>
+<p>在可信项目的根目录，用项目的 Python 解释器启动面板。检测到<a href="training.html#experiment-editor">兼容的实验</a>后，点击<strong>添加训练</strong>会打开六列编辑器。第一列填写目录名、备注和常量。后五列分别选择优化器、模型、训练集、验证集与测试集。选择类后会载入对应参数和项目默认值。</p>
+<p>打开<strong>模板 → 新建模板</strong>，命名并保存可复用的配置。模板在训练任务字段的基础上增加<strong>模板名称</strong>。运行名称和备注可留空，提交时再填。在添加或编辑训练时选择<strong>另存为模板</strong>，只保存草稿，不提交或修改任务。在模板列表中，点击<strong>使用</strong>可预览新任务，点击<strong>编辑</strong>可修改配置或重命名，点击 × 可删除模板。添加训练时也可直接选择模板。</p>
+<figure class="guide-figure">
+<a href="../assets/images/experiment-manager/training-template.webp"><img alt="模板编辑器中选用了 SampleCNN 模型和 Adam 优化器，MNIST 训练集、验证集与测试集分别配置。" height="668" loading="lazy" src="../assets/images/experiment-manager/training-template.webp" width="1631"/></a>
+<figcaption>自带的 <a href="training.html#templates">SampleCNN 模板</a>将 dir_name 和 comments 留给每次运行单独填写。只有训练集会打乱顺序。</figcaption>
+</figure>
+<p>打开编辑器后，背景保持固定。长列可独立滚动，标题和类选择器始终可见。用复选框、数字输入框和下拉列表调整设置。<code>betas</code> 等元组以 JSON 数组填写。复杂值标为<strong>仅限 Python</strong>。测试配置会保存供项目使用。若启动脚本还会执行额外步骤或提供必需的复杂对象，请使用 <strong>train()</strong>。</p>
+<p>选择 <strong>train()</strong> 时，面板扫描该目录下所有 <code>.py</code> 文件，查找<a href="training.html#train-entry">顶层 train 函数</a>。例如 <code>baseline.py</code> 会显示为 <code>baseline.train</code>。扫描只读取源码，无需导入模块、指定文件名前缀或预先提交任务。</p>
+<p>重新打开表单即可看到新文件和参数变化。如果提交前函数签名发生变化，请重新打开并核对默认值。<code>--runs-root</code> 决定使用哪组历史记录和队列。窗口中的项目路径标明运行任务所用的代码。通过 <code>queue.register(train)</code> 在 Python 中额外注册的函数也可使用。</p>
+<figure class="guide-figure">
+<a href="../assets/images/experiment-manager/training-queue.webp"><img alt="已暂停的训练队列有六个等待中的 SampleCNN 实验，可选择模板、排序、编辑、复制和移除任务。" height="458" loading="lazy" src="../assets/images/experiment-manager/training-queue.webp" width="1616"/></a>
+<figcaption>要优先运行 higher_lr，可将它拖到 baseline 上方或点击上箭头。点击「继续」启动已暂停的队列。长队列可在与「当前训练」等高的区域内滚动。</figcaption>
+</figure>
+<ul>
+<li><strong>编辑</strong>会重新打开任务原有的编辑器并保留排队位置。调用函数时，展开<strong>可选参数</strong>即可覆盖默认值。点击<strong>复制</strong>可沿用之前的设置，为新运行填写新名称。</li>
+<li><strong>暂停</strong>会阻止后续任务启动。在<strong>当前训练</strong>中，点击<strong>终端日志</strong>查看输出，或点击<strong>停止</strong>中断队列任务并暂停后续启动。直接启动的训练无法在此停止。</li>
+<li>面板显示训练完成后，进程可能仍在进行性能分析。下一项任务会等该进程退出后再启动。任务启动后即离开等待列表。在运行树中选中对应实验，可打开<strong>训练日志</strong>或<strong>创建相似任务</strong>。日志窗口显示最后 64 KiB 的内容。</li>
+<li>Python 和其他标签页的更改会自动显示。编辑期间如队列发生变化，请核对当前任务后重试。关闭面板后，队列工作进程仍会继续运行。</li>
+</ul>
+<p>工作进程崩溃后，仍在运行的训练进程会继续持有锁。请等它退出，检查中断记录，再点击<strong>继续</strong>处理待运行任务。失败或中断的任务不会自动重试。</p>
+</section>
+<section aria-labelledby="history" class="section"><h2 id="history">实验管理</h2>
+<h3>在运行树中选择记录</h3>
+<div class="guide-detail">
+<figure class="guide-figure">
+<a href="../assets/images/experiment-manager/run-tree.webp"><img alt="MNIST 运行树中已勾选 baseline 和 lower-rate，baseline 行高亮。" height="384" loading="lazy" src="../assets/images/experiment-manager/run-tree.webp" width="520"/></a>
+<figcaption>两次运行已勾选，图表会显示两条曲线。高亮行对应 <strong>baseline</strong> 的摘要。</figcaption>
+</figure>
+<div><p>展开数据集和模型，勾选需要绘图的运行。点击运行旁的标记可调整颜色或形状。用星标收藏运行，或通过筛选快速查找。</p>
+<p>点击运行名称查看备注、超参数、状态、时间戳和运行目录。如果已保存模型描述，可在摘要中点击<strong>模型架构</strong>浏览模块图。</p></div>
+</div>
+<h3>查看曲线</h3>
+<figure class="guide-figure">
+<a href="../assets/images/experiment-manager/curves.webp"><img alt="展开的 Eval/Main 图表显示两条评估损失曲线，下方表格标明颜色对应的运行。" height="972" loading="lazy" src="../assets/images/experiment-manager/curves.webp" width="1312"/></a>
+<figcaption>运行树和曲线使用相同的颜色。在图上移动指针，即可在<strong>光标</strong>列读取两次运行在同一步的数值。</figcaption>
+</figure>
+<p>点击齿轮调整曲线设置，点击斜箭头展开图表。<strong>图像</strong>区域展示所选运行保存的 Matplotlib 缩略图。点击缩略图可查看大图。图像卡片和对比窗口与运行树、曲线图例共用相同的彩色标记。</p>
+<p>服务会监视运行目录，将运行树的变化广播给已连接的浏览器。缺少 SQLite 记录的旧目录仍会作为旧版运行显示，可用元数据较少。</p>
+</section>
+<section aria-labelledby="comparison" class="section"><h2 id="comparison">跨运行对比模型</h2>
+<p>在面板中打开<strong>对比模型</strong>。在运行树中勾选记录，将它们加入图表和超参数表。勾选数据集或模型可选中其下的所有运行。散点颜色与运行树一致。</p>
+<p>分别为两条坐标轴选择数据来源和字段。例如，将 X 轴设为<strong>超参数 → model.optimizer_args.lr</strong>，Y 轴设为<strong>指标 → Eval/Main → 最小值</strong>，查看学习率配置与已保存的最低评估损失之间的关系。</p>
+<figure class="guide-figure">
+<a href="../assets/images/experiment-manager/comparison.webp"><img alt="运行对比图以学习率为 X 轴、Eval/Main 最小值为 Y 轴，图中有三个彩色散点。" height="1308" loading="lazy" src="../assets/images/experiment-manager/comparison.webp" width="1394"/></a>
+<figcaption>图中最低的点对应学习率设为 0.001 的示例运行。点击散点即可打开运行摘要。</figcaption>
+</figure>
+<div class="table-wrap"><table><thead><tr><th>字段</th><th>数据来源与计算方式</th></tr></thead><tbody>
+<tr><td>参数量</td><td>模型参数的元素总数，包含冻结参数。标准实验在初始化时记录一次，分布式运行由 rank 0 记录。旧版运行和延迟初始化的模型可补充离线分析结果。</td></tr>
+<tr><td>训练吞吐量 (it/s)</td><td>新版已完成的运行用最终记录的训练步数除以从日志初始化到关闭的总时长，包含评估和保存检查点的时间。旧版或进行中的运行使用两个不同的 <code>LR</code> 留存样本之间的步数差除以时间差。</td></tr>
+<tr><td>模型文件大小 (MiB)</td><td>读取运行目录中 <code>last.pth</code> 的磁盘占用，找不到时使用 <code>best.pth</code>。检查点和日志分目录保存时，完成的性能分析也会记录文件大小。1 MiB 等于 1,048,576 字节。</td></tr>
+<tr><td>前向 MACs 和 FLOPs</td><td>安装 <code>calflops</code> 后，标准实验会在训练成功后用一个验证样本分析模型。请对比输入形状相同的运行。统计只覆盖 calflops 可识别的算子。</td></tr>
+<tr><td>指标</td><td>可选择任何已记录的标量标签，包括自定义训练和评估指标。「末值」取最大记录步数中最后写入的值。「最小值」和「最大值」从 SQLite 留存的所有有限值中计算。存储采样可能舍弃较早的极值。</td></tr>
+<tr><td>超参数</td><td>来自已保存运行配置的数值设置，支持嵌套路径。优化器的初始学习率配置与 <code>LR</code> 标量历史可分别选择。</td></tr>
+</tbody></table></div>
+<p>在图中悬停查看坐标，在点上悬停查看训练目录。点击散点高亮对应运行并打开摘要。连续点击可轮流查看坐标重合的运行。点击空白处会清除高亮并保留摘要。缺少任一轴数值的运行不参与绘图，数量显示在图表上方。训练有新进展或补充性能分析后，点击<strong>刷新</strong>。点击<strong>← 监控面板</strong>返回。</p>
+<h3>训练后自动分析性能</h3>
+<p>标准实验使用训练后的权重在 CPU 上重建 eager 模式的模型，切换到评估模式并关闭梯度，用一个样本执行前向传播。分布式训练只在全局 rank 0 上分析。运行数据库在 <code>model_profile</code> 下记录运算量、输入张量形状和 batch size。</p>
+<p>如果模型只有一个带 batch 维度且名为 <code>input</code> 或 <code>data</code> 的张量输入，默认适配器会提供前向参数。其他键名、预处理、多参数或关键字参数可通过重写 <code>getProfileInputs</code> 支持。评估数据集的 batch size 设为 1。示例如下。</p>
+<pre><code>def getProfileInputs(self, batch):
+    return (batch["tokens"],), {"mask": batch["attention_mask"]}</code></pre>
+<p>如果样本或模型无法在 CPU 上运行，分析器会记录原因，训练结果仍可使用。示例实验在训练成功后都会执行这一步，包括正常早停。队列会等待分析结束。旧版运行或需要其他设备、分析器的模型可以提供分析文件。</p>
+<details><summary>为已有运行补充前向运算量</summary>
+<p>在单独的 Python 进程中按原运行配置构建模型。分析一次有代表性的前向传播，将原始计数写入运行数据库或检查点旁的 <code>model_profile.json</code>。示例使用一个 MNIST 输入和内置 SampleCNN。请根据实验调整模型、输入和目录。</p>
+<pre><code>from pathlib import Path
+import json
+import torch
+from calflops import calculate_flops
+from Models import SampleCNN
+
+run_dir = Path("Runs/MNISTSampleDataset/SampleCNN/YOUR_RUN")
+model = SampleCNN().eval()
+with torch.no_grad():
+    flops, macs, _ = calculate_flops(
+        model, args=[torch.zeros(1, 1, 28, 28)], output_as_string=False,
+        print_results=False, print_detailed=False,
+    )
+profile = {
+    "parameters": sum(p.numel() for p in model.parameters()),
+    "forward_macs": macs,
+    "forward_flops": flops,
+}
+(run_dir / "model_profile.json").write_text(json.dumps(profile), encoding="utf-8")</code></pre>
+<p>计数取决于分析器支持的算子以及该输入经过的执行路径。也可按相同的 JSON 键名提供自有分析器的数值，各字段均为可选项。</p>
+</details>
+</section>
+<section aria-labelledby="persistence" class="section"><h2 id="persistence">存储结构</h2>
+<div class="table-wrap"><table><thead><tr><th>文件</th><th>范围</th><th>内容</th></tr></thead><tbody>
+<tr><td><code>Runs/.../&lt;run&gt;/status_and_log.sqlite</code></td><td>单次实验</td><td>元数据、状态、采样后的标量序列和 PNG 二进制图像。</td></tr>
+<tr><td><code>Runs/.queue/</code></td><td>本地队列</td><td><code>queue.sqlite</code> 中的任务记录和已注册函数、工作进程锁，以及每个已启动任务各自的输出日志。</td></tr>
+<tr><td><code>Runs/Experiment_GUI_Status.sqlite</code></td><td>监控面板</td><td>主题及跨运行的界面设置，包括选中项、曲线配置、折叠状态和笔记。</td></tr>
+<tr><td><code>model_arch.txt</code></td><td>单次实验</td><td>可读的模型描述，也为旧版运行提供架构视图的数据来源。</td></tr>
+<tr><td><code>comments.txt</code></td><td>单次实验</td><td>可读的备注文件，与 SQLite 元数据并存，兼容旧版运行。</td></tr>
+</tbody></table></div>
+<p>标量采用有数量上限的采样策略，额外保留近期数据。图像按标签分别限制数量。这样可以控制数据库大小，同时保留长期趋势和近期细节。</p>
+</section>
+<section aria-labelledby="remote" class="section"><h2 id="remote">远程训练</h2>
+<p>默认绑定回环地址，适合本机使用和 SSH 转发。保持回环地址绑定，转发服务实际端口。</p>
+<pre><code>ssh -L 9000:127.0.0.1:9000 user@training-host</code></pre>
+<p>然后在本机打开 <code>http://127.0.0.1:9000</code>。如需绑定到非回环地址，请在网络层限制访问。面板提供调整学习率、管理运行等可修改状态的接口。</p>
+</section>
+<section aria-labelledby="gpus" class="section"><h2 id="gpus">监控所有 GPU</h2>
+<figure class="guide-figure">
+<a href="../assets/images/experiment-manager/gpus.webp"><img alt="GPU 0 用于 rank 0 训练，利用率为 82%。GPU 1 未分配给本次运行，利用率为 8%。" height="408" loading="lazy" src="../assets/images/experiment-manager/gpus.webp" width="1324"/></a>
+<figcaption>解读利用率前先查看分配标记。示例运行只使用 GPU 0，但 GPU 1 也有活动。</figcaption>
+</figure>
+<p>实时面板会显示 NVIDIA NVML 检测到的所有 GPU，包括未分配给当前运行的设备。每张卡片展示物理设备编号与名称、训练 rank、利用率和已用显存及总量。通过 UUID 匹配 GPU，因此 CUDA 的可见性或重排序不会改变显示的物理设备身份。无法确定身份时显示「分配未知」。</p>
+<p>安装 <code>nvidia-ml-py</code> 以采集资源数据。读数反映整台设备的使用情况，包含其他进程。单项读数缺失时显示「—」。采集不可用和未检测到设备会分别提示。客户端尽力上报数据，旧版采集本机数据，分布式运行在每台机器安排一个上报进程（本地 rank 0），无需训练进程间的集合通信。断开连接时会保留连接警告。</p>
+<p>实时 HTTP/WebSocket 数据中的 <code>system.gpus</code> 是一个数组。每项包含 <code>id</code>、<code>index</code>、<code>name</code>、<code>utilization</code>（百分比）、<code>memory_used</code>/<code>memory_total</code>（字节）和 <code>training_ranks</code>。列表为 null 表示采集不可用，空列表表示未检测到 GPU。分配信息为 null 表示身份未确认，空列表表示未分配。首台设备的旧版标量字段仍可使用，界面兼容旧客户端。GPU 历史数据不会持久保存。</p><p>分布式快照另含 <code>nodes</code>，其中有 <code>node_id</code>、<code>hostname</code>、<code>ranks</code>、<code>system</code>、<code>received_at</code> 和 <code>connected</code>。卡片按机器分组。超过 max(10 秒, 3 × 上报间隔) 未收到报告时，数据会标为过期，单凭这一点无法判定训练失败。只有全局 rank 0 控制整体进度与状态。<code>system</code> 为旧客户端保留主机读数。节点通过 <code>/api/ingest/node</code> 和唯一运行 ID 上报，旧运行无法覆盖新快照。请在主机启动服务，并将所有进程的 <code>constants["progress_host"]</code> 指向该主机可访问的地址。详见<a href="distributed.html">分布式训练指南</a>。</p>
+</section>
+</main>
+</div><footer class="site-footer"><span>JimmyTorch 文档</span><span><a href="utilities.html">下一页：专用工具 →</a></span></footer>
+</body></html>

@@ -1,3 +1,4 @@
+import { useLanguage } from "../../language";
 import { RunActions } from "../../queue/RunActions";
 import { attempt } from "../../state/saves";
 import { summaryFor, useRevision } from "../../state/runData";
@@ -13,14 +14,15 @@ import type { RunSummary } from "../../api/rest";
 import { findRun, parseKey, useUIStore } from "../../state/uiStore";
 
 function ProfileResult({ raw }: { raw?: string }) {
+  const { tr } = useLanguage();
   if (!raw) return null;
   try {
     const profile = JSON.parse(raw);
     if (typeof profile?.error === "string") {
-      return <div className="queue-warning">Profile failed · {profile.error}</div>;
+      return <div className="queue-warning">{tr("Profile failed ·")} {profile.error}</div>;
     }
     if (typeof profile?.forward_flops === "number") {
-      return <div className="summary-run-sub">Forward FLOPs · {profile.forward_flops.toLocaleString()}
+      return <div className="summary-run-sub">{tr("Forward FLOPs ·")} {profile.forward_flops.toLocaleString()}
         {typeof profile.forward_macs === "number" && <> · MACs · {profile.forward_macs.toLocaleString()}</>}
       </div>;
     }
@@ -29,12 +31,14 @@ function ProfileResult({ raw }: { raw?: string }) {
 }
 
 export function SummaryPanel() {
+  const { tr } = useLanguage();
   const selectedKey = useUIStore((s) => s.selectedKey);
-  if (!selectedKey) return <div className="summary-empty">Select a run in the tree to see details.</div>;
+  if (!selectedKey) return <div className="summary-empty">{tr("Select a run in the tree to see details.")}</div>;
   return <Details key={selectedKey} selectedKey={selectedKey} />;
 }
 
 function Details({selectedKey}: {selectedKey: string}) {
+  const { tr, serverLabel } = useLanguage();
   const revision = useRevision([selectedKey], true);
   const node = useUIStore((s) => selectedKey && findRun(s.tree, selectedKey));
   const select = useUIStore((s) => s.select);
@@ -63,7 +67,7 @@ function Details({selectedKey}: {selectedKey: string}) {
     return () => { cancelled = true; };
   }, [selectedKey, revision]);
 
-  if (!summary) return <div className="summary-empty">{error ?? "Loading…"}</div>;
+  if (!summary) return <div className="summary-empty">{error ?? tr("Loading…")}</div>;
   const comments = draft ?? initialComments;
   const current = node || summary.node;
   const protectedRun = current.writer_active ?? ["training", "evaluating"].includes(current.status);
@@ -76,7 +80,7 @@ function Details({selectedKey}: {selectedKey: string}) {
       <div className="summary-run">
         <div className="summary-run-title" style={{borderLeft: current.color ? `4px solid ${current.color}` : undefined}}>
           {k.run_name}
-          {current.starred && <span className="tree-star" title="Starred">★</span>}
+          {current.starred && <span className="tree-star" title={tr("Starred")}>★</span>}
         </div>
         <div className="summary-run-sub">
           <span>{k.dataset}</span>
@@ -91,13 +95,13 @@ function Details({selectedKey}: {selectedKey: string}) {
           type="button"
           onClick={() => void attempt(() => setStarred(k.dataset, k.model, k.run_name, !current.starred))}
         >
-          {current.starred ? "★ Unstar" : "☆ Star"}
+          {current.starred ? tr("★ Unstar") : tr("☆ Star")}
         </button>
         <button
           type="button"
           onClick={() => void attempt(() => openRunFolder(k.dataset, k.model, k.run_name))}
         >
-          📁 Open Folder
+          {tr("📁 Open Folder")}
         </button>
         <button
           type="button"
@@ -107,23 +111,23 @@ function Details({selectedKey}: {selectedKey: string}) {
           }}
           disabled={!current.has_arch}
         >
-          🏛 Architecture
+          {tr("🏛 Architecture")}
         </button>
         <button
           type="button"
           className="btn-danger"
           disabled={protectedRun}
-          title={protectedRun ? "Cannot delete while the trainer owns this run" : undefined}
+          title={protectedRun ? tr("Cannot delete while the trainer owns this run") : undefined}
           onClick={() => setConfirming(true)}
         >
-          🗑 Delete
+          {tr("🗑 Delete")}
         </button>
         {summary.meta.queue_job_id && <RunActions key={summary.meta.queue_job_id} id={summary.meta.queue_job_id} />}
       </div>
 
       <div className="summary-section">
         <div className="summary-section-header">
-          <span>Comments</span>
+          <span>{tr("Comments")}</span>
           {dirty && (
             <span className="summary-actions-inline">
               <button
@@ -143,13 +147,13 @@ function Details({selectedKey}: {selectedKey: string}) {
                   }
                 }}
               >
-                Save
+                {tr("Save")}
               </button>
               <button
                 type="button"
                 onClick={() => setDraft(null)}
               >
-                Cancel
+                {tr("Cancel")}
               </button>
             </span>
           )}
@@ -162,24 +166,24 @@ function Details({selectedKey}: {selectedKey: string}) {
       </div>
 
       <div className="summary-section">
-        <div className="summary-section-header">Hyperparameters</div>
+        <div className="summary-section-header">{tr("Hyperparameters")}</div>
         <HparamsTable hparams={summary.hparams} />
       </div>
 
       <div className="summary-section summary-meta">
-        <div className="summary-section-header">Meta</div>
+        <div className="summary-section-header">{tr("Meta")}</div>
         <dl>
-          <dt>status</dt><dd>{current.status}</dd>
-          <dt>run_dir</dt><dd className="mono">{current.run_dir}</dd>
+          <dt>{tr("status")}</dt><dd>{serverLabel(current.status)}</dd>
+          <dt>{tr("run_dir")}</dt><dd className="mono">{current.run_dir}</dd>
           {current.created_at && (
             <>
-              <dt>created</dt>
+              <dt>{tr("created")}</dt>
               <dd>{new Date(current.created_at * 1000).toLocaleString()}</dd>
             </>
           )}
           {current.closed_at && (
             <>
-              <dt>closed</dt>
+              <dt>{tr("closed")}</dt>
               <dd>{new Date(current.closed_at * 1000).toLocaleString()}</dd>
             </>
           )}
@@ -209,20 +213,21 @@ function DeleteConfirm({
   onCancel: () => void;
   onDeleted: () => void;
 }) {
+  const { tr } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
     <div className="fullscreen-overlay" onClick={onCancel}>
       <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="confirm-title">Delete run?</div>
+        <div className="confirm-title">{tr("Delete run?")}</div>
         <div className="confirm-body">
-          This permanently removes <br />
+          {tr("This permanently removes")} <br />
           <code className="mono">{runKey.dataset}/{runKey.model}/{runKey.run_name}</code>
-          <br /> and all its files (checkpoints, logs, figures).
+          <br /> {tr("and all its files (checkpoints, logs, figures).")}
         </div>
         {err && <div className="confirm-error">{err}</div>}
         <div className="confirm-actions">
-          <button type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button type="button" onClick={onCancel} disabled={busy}>{tr("Cancel")}</button>
           <button
             type="button"
             className="btn-danger"
@@ -232,7 +237,7 @@ function DeleteConfirm({
               try {
                 const tok = await getDeleteToken(runKey.dataset, runKey.model, runKey.run_name);
                 const r = await deleteRun(runKey.dataset, runKey.model, runKey.run_name, tok);
-                if (!r.ok) throw new Error(`Delete failed (${r.status})`);
+                if (!r.ok) throw new Error(`${tr("Delete failed")} (${r.status})`);
                 onDeleted();
               } catch (e) {
                 setErr(String(e));
@@ -240,7 +245,7 @@ function DeleteConfirm({
               }
             }}
           >
-            {busy ? "Deleting…" : "Delete"}
+            {busy ? tr("Deleting…") : tr("Delete")}
           </button>
         </div>
       </div>

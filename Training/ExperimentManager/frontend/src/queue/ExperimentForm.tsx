@@ -1,21 +1,23 @@
+import { useLanguage, type Message } from "../language";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { display, parse } from "./fields";
 import type { Entry, Field } from "./state";
 import "./experiment.css";
 
-const titles: Record<string, string> = {
+const titles: Record<string, Message> = {
   optimizer_cfg: "Optimizer", model_cfg: "Model",
   train_set_cfg: "Training set", eval_set_cfg: "Validation set", test_set_cfg: "Test set",
 };
 type Config = { cls: string; args: Record<string, unknown> };
 
 function Parameter({ field, prefix, initial }: { field: Field; prefix: string; initial: unknown }) {
+  const { tr } = useLanguage();
   const { name, kind, choices, required, nullable } = field;
   const value = display(initial);
   const props = { name: prefix + name, required: required && !nullable, defaultValue: value, "aria-label": name };
   const label = <span title={name}>{name}{props.required && <b> *</b>}</span>;
   if (kind === "code") {
-    return <div className="exp-code">{label}<span>Python only</span></div>;
+    return <div className="exp-code">{label}<span>{tr("Python only")}</span></div>;
   }
   if (kind === "bool" && !nullable && !required && !choices) {
     return <label className="exp-flag">{label}
@@ -26,7 +28,7 @@ function Parameter({ field, prefix, initial }: { field: Field; prefix: string; i
   const numeric = kind === "int" || kind === "float";
   return <label className="queue-field">{label}
     {options ? <select {...props}>
-      {(nullable || required) && <option value="">{nullable ? "None" : "Choose…"}</option>}
+      {(nullable || required) && <option value="">{nullable ? "None" : tr("Choose…")}</option>}
       {options.map(v => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
     </select> : name === "comments" ? <textarea {...props} rows={2} /> :
       <input {...props} type={numeric ? "number" : "text"} step={kind === "int" ? 1 : "any"}
@@ -38,7 +40,7 @@ function read(fields: Field[], prefix: string, data: FormData) {
   const args: Record<string, unknown> = {};
   for (const field of fields) {
     if (field.kind === "code") {
-      if (field.required) throw new Error(field.name + " requires a Python training function.");
+      if (field.required) throw new Error(field.name + useLanguage.getState().tr(" requires a Python training function."));
       continue;
     }
     const value = data.get(prefix + field.name);
@@ -52,6 +54,7 @@ export function ExperimentForm({ entry, initial, template, submit, onError, chil
   entry: Entry; initial?: Record<string, unknown>; template?: boolean; submit: (args: Record<string, unknown>) => Promise<void>;
   onError: (reason: string) => void; children: ReactNode;
 }) {
+  const { tr } = useLanguage();
   const runFields = template ? entry.fields.map(f => ({ ...f, required: false })) : entry.fields;
   const { groups, constants } = entry.experiment!;
   const saved = (key: string) => initial?.[key] as Config | undefined;
@@ -77,11 +80,11 @@ export function ExperimentForm({ entry, initial, template, submit, onError, chil
   }
   return <form className="experiment-form" onSubmit={save}>
     <div className="exp-grid">
-      <section aria-label="Experiment">
+      <section aria-label={tr("Experiment")}>
         <h4 title={entry.module + "." + entry.function}>{entry.function}</h4>
-        <div className="exp-parameters" tabIndex={0} aria-label="Experiment parameters">
+        <div className="exp-parameters" tabIndex={0} aria-label={tr("Experiment parameters")}>
           {fields(runFields, "", initial)}
-          <h5>Constants</h5>
+          <h5>{tr("Constants")}</h5>
           <div className="exp-constants">
             {fields(constants, "constants.", initial?.constants as Record<string, unknown>)}
           </div>
@@ -91,22 +94,22 @@ export function ExperimentForm({ entry, initial, template, submit, onError, chil
         const cls = selected[key];
         const choices = groups[key].choices;
         const keys = Object.keys(choices);
-        return <section key={key} aria-label={titles[key]}>
-          <h4>{titles[key]}</h4>
-          <select required className="exp-class" value={cls} aria-label={titles[key] + " class"}
-            title={cls || "Select a class"} onChange={e => {
+        return <section key={key} aria-label={tr(titles[key])}>
+          <h4>{tr(titles[key])}</h4>
+          <select required className="exp-class" value={cls} aria-label={tr(titles[key]) + tr(" class")}
+            title={cls || tr("Select a class")} onChange={e => {
               setSelected({ ...selected, [key]: e.target.value }); onError("");
             }}>
-            <option value="" disabled>{keys.length ? "Select class…" : "No classes found"}</option>
+            <option value="" disabled>{keys.length ? tr("Select class…") : tr("No classes found")}</option>
             {keys.map(path => {
               const name = path.split(".").pop()!;
               const duplicate = keys.some(k => k !== path && k.endsWith("." + name));
               return <option key={path} value={path}>{duplicate ? path : name}</option>;
             })}
           </select>
-          {cls && <div key={cls} className="exp-parameters" tabIndex={0} aria-label={titles[key] + " parameters"}>
+          {cls && <div key={cls} className="exp-parameters" tabIndex={0} aria-label={tr(titles[key]) + tr(" parameters")}>
             {fields(choices[cls], key + ".", saved(key)?.cls === cls ? saved(key)?.args : undefined)}
-            {key === "test_set_cfg" && <p className="exp-note">Saved for testing. Training does not run this split.</p>}
+            {key === "test_set_cfg" && <p className="exp-note">{tr("Saved for testing. Training does not run this split.")}</p>}
           </div>}
         </section>;
       })}

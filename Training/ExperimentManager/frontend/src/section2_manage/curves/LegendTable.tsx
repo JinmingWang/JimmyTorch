@@ -1,3 +1,4 @@
+import { useLanguage } from "../../language";
 import type { ScalarPoint } from "../../api/rest";
 import type { RunSeries } from "./useCurveData";
 import { RunMarker } from "../RunMarker";
@@ -15,6 +16,7 @@ export function LegendTable({
   rangeStart: number | null;
   rangeEnd: number | null;
 }) {
+  const { tr } = useLanguage();
   const highlight = useRunHighlight();
   const highlighted = useHighlightedRun(s => s.key);
   return (
@@ -24,14 +26,14 @@ export function LegendTable({
           <thead>
             <tr>
               <th className="col-swatch" />
-              <th>Dataset</th>
-              <th>Model</th>
-              <th>Run</th>
-              <th className="col-value" title={cursorX != null ? `Cursor at x=${formatStep(cursorX)}` : "Hover over the plot to inspect points"}>Cursor</th>
-              <th className="col-value" title={rangeStart != null ? `Start at x=${formatStep(rangeStart)}` : ""}>Start</th>
-              <th className="col-value" title={rangeEnd != null ? `End at x=${formatStep(rangeEnd)}` : ""}>End</th>
-              <th className="col-value">Diff</th>
-              <th className="col-value">Ratio</th>
+              <th>{tr("Dataset")}</th>
+              <th>{tr("Model")}</th>
+              <th>{tr("Run")}</th>
+              <th className="col-value" title={cursorX != null ? `${tr("Cursor at")} x=${formatStep(cursorX)}` : tr("Hover over the plot to inspect points")}>{tr("Cursor")}</th>
+              <th className="col-value" title={rangeStart != null ? `${tr("Start at")} x=${formatStep(rangeStart)}` : ""}>{tr("Start")}</th>
+              <th className="col-value" title={rangeEnd != null ? `${tr("End at")} x=${formatStep(rangeEnd)}` : ""}>{tr("End")}</th>
+              <th className="col-value">{tr("Diff")}</th>
+              <th className="col-value">{tr("Ratio")}</th>
             </tr>
           </thead>
           <tbody>
@@ -45,14 +47,14 @@ export function LegendTable({
               return (
                 <tr key={s.runKey} {...highlight(s.runKey)}
                   className={highlighted === s.runKey ? "is-highlighted" : undefined}>
-                  <td className="col-swatch" aria-label={s.marker} title={s.marker}>
+                  <td className="col-swatch" aria-label={tr(s.marker)} title={tr(s.marker)}>
                     <RunMarker color={s.color} marker={s.marker} size={13} />
                   </td>
                   <td title={dataset}>{dataset}</td>
                   <td title={model}>{model}</td>
                   <td title={run}>{run}</td>
                   {s.skipped && !s.points.length ? (
-                    <td colSpan={5} title="Lower Skip to show this run">{s.skipped} skipped</td>
+                    <td colSpan={5} title={tr("Lower Skip to show this run")}>{s.skipped} {tr("skipped")}</td>
                   ) : <>
                     <td className="col-value">{cv == null ? "—" : formatY(cv)}</td>
                     <td className="col-value">{sv == null ? "—" : formatY(sv)}</td>

@@ -1,3 +1,4 @@
+import { useLanguage } from "../../language";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HexColorPicker } from "react-colorful";
@@ -13,6 +14,7 @@ interface Props extends RunStyle {
 }
 
 export function ColorCircle({ color, marker, runName, automatic, onMarkerChange, onChange }: Props) {
+  const { tr, zh } = useLanguage();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -89,7 +91,7 @@ export function ColorCircle({ color, marker, runName, automatic, onMarkerChange,
           if (open && draft !== color) onChange(draft);
           setOpen((v) => !v);
         }}
-        aria-label={`Pick color and marker for ${runName}, ${marker}, ${color}`}
+        aria-label={zh ? `设置 ${runName} 的颜色与标记，${tr(marker)}，${color}` : `Pick color and marker for ${runName}, ${marker}, ${color}`}
         aria-expanded={open}
       >
         <RunMarker color={color} marker={marker} size={16} />
@@ -103,15 +105,15 @@ export function ColorCircle({ color, marker, runName, automatic, onMarkerChange,
           onMouseDown={(e) => e.stopPropagation()}
         >
           <HexColorPicker color={draft} onChange={setDraft} />
-          <div className="color-picker-presets" aria-label="Preset colors">
+          <div className="color-picker-presets" aria-label={tr("Preset colors")}>
             {RUN_COLORS.map((preset) => (
               <button
                 key={preset}
                 type="button"
                 className="color-picker-preset"
                 style={{ background: preset }}
-                title={`Use ${preset}`}
-                aria-label={`Use ${preset}`}
+                title={zh ? `使用 ${preset}` : `Use ${preset}`}
+                aria-label={zh ? `使用 ${preset}` : `Use ${preset}`}
                 onClick={() => {
                   setDraft(preset);
                   onChange(preset);
@@ -122,20 +124,20 @@ export function ColorCircle({ color, marker, runName, automatic, onMarkerChange,
           <div className="color-picker-footer">
             <input
               type="text"
-              aria-label="Run color"
+              aria-label={tr("Run color")}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
             />
           </div>
-          <div className="marker-picker" role="group" aria-label="Run marker">
+          <div className="marker-picker" role="group" aria-label={tr("Run marker")}>
             <div className="marker-picker-header">
-              Marker
+              {tr("Marker")}
               <button type="button" aria-pressed={automatic} onClick={() => onMarkerChange(null)}
-                title="Choose a marker automatically to distinguish similar colors">Auto</button>
+                title={tr("Choose a marker automatically to distinguish similar colors")}>{tr("Auto")}</button>
             </div>
             <div className="marker-picker-options">
               {markers.map(shape => (
-                <button key={shape} type="button" title={shape} aria-label={shape}
+                <button key={shape} type="button" title={tr(shape)} aria-label={tr(shape)}
                   aria-pressed={!automatic && shape === marker} onClick={() => onMarkerChange(shape)}>
                   <RunMarker marker={shape} color={draft} size={16} />
                 </button>

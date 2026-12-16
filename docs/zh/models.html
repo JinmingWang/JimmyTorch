@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+
+<html data-theme="dark" lang="zh-CN">
+<head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><meta content="实现 JimmyModel 类、各步骤接口、优化逻辑与可复用模块。" name="description"/><title>模型 · JimmyTorch</title><link href="../assets/images/jimmytorch-mark.svg" rel="icon" type="image/svg+xml"/><link href="../assets/css/site.css" rel="stylesheet"/><script defer="" src="../assets/js/site.js"></script></head>
+<body>
+<a class="skip-link" href="#content">跳至正文</a><header class="site-header"><div class="header-inner"><a class="brand" href="index.html"><img alt="" src="../assets/images/jimmytorch-mark.svg"/><span>JimmyTorch 文档</span></a><div class="header-actions"><a class="button" href="https://github.com/JinmingWang/JimmyTorch">GitHub</a><button aria-controls="docs-navigation" aria-expanded="false" class="nav-toggle" data-nav-toggle="" type="button">菜单</button><button aria-label="使用浅色主题" class="icon-button" data-theme-toggle="" type="button">☀</button><a class="button language-switch" data-language-switch href="../models.html" lang="en" hreflang="en">English</a></div></div></header>
+<div class="docs-shell"><aside class="sidebar" id="docs-navigation"><nav aria-label="文档导航"><p class="sidebar-label">快速入门</p><a href="index.html">概览</a><a href="getting-started.html">开始使用</a><p class="sidebar-label">核心流程</p><a href="datasets.html">数据集</a><a aria-current="page" href="models.html">模型</a><a href="training.html">训练与评估</a><a href="experiment-manager.html">实验管理器</a><p class="sidebar-label">参考资料</p><a href="utilities.html">专用工具</a><a href="api.html">API 参考</a></nav></aside>
+<main class="docs-main" id="content">
+<header class="page-head"><p class="eyebrow">核心流程 / 模型</p><h1>开发模型</h1><p class="lede"><code>JimmyModel</code> 将网络结构、优化逻辑和各阶段的执行步骤组织在一起，向训练器提供具名损失和输出。</p></header>
+<section aria-labelledby="contract"><h2 id="contract">步骤接口</h2>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>职责</th><th>返回值</th></tr></thead><tbody>
+<tr><td><code>forward(...)</code></td><td>仅执行网络计算。</td><td>模型定义的张量。</td></tr>
+<tr><td><code>trainStep(batch)</code></td><td>前向传播、计算损失并调用 <code>backwardOptimize</code>。</td><td><code>(loss_dict, output_dict)</code></td></tr>
+<tr><td><code>evalStep(batch)</code></td><td>执行验证计算，可选输出图像。</td><td><code>(loss_dict, output_dict)</code></td></tr>
+<tr><td><code>testStep(batch)</code></td><td>执行测试，基类默认调用 <code>evalStep</code>。</td><td><code>(loss_dict, output_dict)</code></td></tr>
+</tbody></table></div>
+<div class="callout"><strong>主损失的键名会影响训练行为。</strong><code>JimmyTrainer</code> 根据 <code>Train/Main</code> 调度学习率，根据 <code>Eval/Main</code> 选择最佳检查点。两个键都必须出现在相应的名称声明列表和返回字典中。</div>
+</section>
+<section aria-labelledby="implementation" class="section"><h2 id="implementation">最小实现</h2>
+<pre><code>import torch
+import torch.nn as nn
+from Models import JimmyModel, getAutoCast
+
+
+class Regressor(JimmyModel):
+    def __init__(self, width: int = 64, **model_kwargs):
+        super().__init__(**model_kwargs)
+        self.train_loss_names = ["Train/Main"]
+        self.eval_loss_names = ["Eval/Main"]
+        self.network = nn.Sequential(nn.Linear(8, width), nn.GELU(), nn.Linear(width, 1))
+        self.loss = nn.MSELoss()
+
+    def forward(self, features):
+        return self.network(features)
+
+    def trainStep(self, batch):
+        with getAutoCast(batch["features"], self.mixed_precision):
+            prediction = self(batch["features"])
+            loss = self.loss(prediction, batch["labels"])
+        self.backwardOptimize(loss)
+        return {"Train/Main": loss.item()}, {"prediction": prediction.detach()}
+
+    def evalStep(self, batch):
+        with torch.no_grad():
+            prediction = self(batch["features"])
+            loss = self.loss(prediction, batch["labels"])
+        return {"Eval/Main": loss.item()}, {"prediction": prediction.detach()}</code></pre>
+<p>将模型移至目标设备后调用 <code>initialize()</code>。该方法会创建优化器，并按配置编译已绑定的 <code>forward</code> 方法。</p>
+</section>
+<section aria-labelledby="optimization" class="section"><h2 id="optimization">优化设置</h2>
+<div class="card-grid">
+<article class="card"><h3>混合精度</h3><p>设置 <code>mixed_precision=True</code>，用 <code>getAutoCast</code> 包裹计算过程。<code>backwardOptimize</code> 负责梯度缩放。</p></article>
+<article class="card"><h3>梯度裁剪</h3><p>将 <code>clip_grad</code> 设为正数，即可在还原梯度尺度后按范数裁剪梯度。</p></article>
+<article class="card"><h3>编译</h3><p>设置 <code>compile_model=True</code>，在初始化时通过 <code>self.compile()</code> 编译模块。</p></article>
+<article class="card"><h3>访问优化器</h3><p><code>initialize()</code> 按配置创建优化器。<code>lr</code> 返回第一个参数组的学习率。</p></article>
+</div>
+</section>
+<section aria-labelledby="checkpoints" class="section"><h2 id="checkpoints">检查点行为</h2>
+<p><code>saveTo(path)</code> 写入模型状态字典。<code>loadFrom(path)</code> 加载兼容的参数，报告缺失或多余的键，并跳过尺寸不匹配的张量。</p>
+<div class="callout warning"><strong>留意部分加载。</strong>继续实验前，请检查报告中的键名差异，确认跳过的张量符合预期。</div>
+</section>
+<section aria-labelledby="building-blocks" class="section"><h2 id="building-blocks">可复用组件</h2>
+<div class="table-wrap"><table><thead><tr><th>模块</th><th>内容</th></tr></thead><tbody>
+<tr><td><code>Models/Basics.py</code></td><td>自动生成的卷积、归一化与激活组合块，<code>FCLayers</code>、位置编码器和一维、二维 Patch 提取器。</td></tr>
+<tr><td><code>Models/Attentions.py</code></td><td><code>SELayer1D</code>、<code>SELayer2D</code>、<code>MHSA</code> 与交叉注意力模块 <code>MHCA</code>。</td></tr>
+<tr><td><code>Models/ModelUtils.py</code></td><td>形状适配器、<code>SequentialMultiIO</code>、函数式 <code>Rearrange</code>、<code>ResWrapper</code> 和 <code>makeItResidual</code>。</td></tr>
+<tr><td><code>Models/LossFunctions.py</code></td><td><code>MaskedLoss</code>、<code>SequentialLossWithLength</code>、<code>RMSE</code> 和 <code>KLDLoss</code>。</td></tr>
+<tr><td><code>Models/CostTest.py</code></td><td>CUDA 计时与 FLOPs 工具。计算 FLOPs 需要可选依赖 <code>calflops</code>。</td></tr>
+</tbody></table></div>
+<p>方法签名见 <a href="api.html">API 参考</a>，离散扩散与 Score-SDE 过程见<a href="utilities.html">专用工具</a>。</p>
+</section>
+<section class="section"><h2>启用分布式模型</h2><p>DDP 使用 <code>Distributed</code> 中的 <code>DistributedJimmyModel</code>。保留 <code>trainStep</code> 和 <code>backwardOptimize</code>，训练前向传播时调用 <code>self(...)</code>，每个 batch 调用一次 <code>self.backwardOptimize(loss)</code>。支持常规自定义重写，所有 rank 须按相同顺序执行。新基类提供 AMP 与梯度裁剪。评估绕过 DDP。上述原有类保持不变。</p><p><a href="distributed.html">分布式训练指南 →</a></p></section>
+</main>
+</div><footer class="site-footer"><span>JimmyTorch 文档</span><span><a href="training.html">下一页：训练与评估 →</a></span></footer>
+</body></html>

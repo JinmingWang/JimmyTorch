@@ -1,3 +1,4 @@
+import { useLanguage } from "../language";
 import type { Progress } from "../api/types";
 import { formatInt, formatPercent } from "../utils/format";
 
@@ -6,6 +7,7 @@ interface Props {
 }
 
 export function ProgressBars({ progress }: Props) {
+  const { tr } = useLanguage();
   const overallPct = clampPct(progress.percent);
   const stepInEpoch = progress.step;
   const stepsPerEpoch = Math.max(1, progress.steps_per_epoch);
@@ -14,14 +16,14 @@ export function ProgressBars({ progress }: Props) {
   return (
     <div className="progress-bars">
       <ProgressRow
-        leftLabel="Overall Progress"
-        rightLabel={`Step ${formatInt(progress.overall)} / ${formatInt(progress.total)} (${formatPercent(progress.percent)})`}
+        leftLabel={tr("Overall Progress")}
+        rightLabel={`${tr("Step")} ${formatInt(progress.overall)} / ${formatInt(progress.total)} (${formatPercent(progress.percent)})`}
         percent={overallPct}
         kind="overall"
       />
       <ProgressRow
-        leftLabel={`Epoch ${formatInt(progress.epoch)}/${formatInt(progress.epochs)} Progress`}
-        rightLabel={`Step ${formatInt(stepInEpoch)} / ${formatInt(stepsPerEpoch)} (${formatPercent((stepInEpoch / stepsPerEpoch) * 100)})`}
+        leftLabel={`Epoch ${formatInt(progress.epoch)}/${formatInt(progress.epochs)} ${tr("Progress")}`}
+        rightLabel={`${tr("Step")} ${formatInt(stepInEpoch)} / ${formatInt(stepsPerEpoch)} (${formatPercent((stepInEpoch / stepsPerEpoch) * 100)})`}
         percent={epochPct}
         kind="epoch"
       />

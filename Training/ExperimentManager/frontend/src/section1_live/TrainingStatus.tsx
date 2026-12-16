@@ -1,3 +1,4 @@
+import { useLanguage, type Message } from "../language";
 import type { RunStatus } from "../api/types";
 
 interface Props {
@@ -6,7 +7,7 @@ interface Props {
   wsState: "connecting" | "open" | "closed";
 }
 
-const LABEL: Record<RunStatus, string> = {
+const LABEL: Record<RunStatus, Message> = {
   idle: "Idle",
   training: "Training",
   evaluating: "Evaluating",
@@ -15,10 +16,11 @@ const LABEL: Record<RunStatus, string> = {
 };
 
 export function TrainingStatus({ status, connected, wsState }: Props) {
+  const { tr } = useLanguage();
   const isTraining = status === "training" || status === "evaluating";
   const badgeClass = `status-badge status-${isTraining ? "training" : "idle"} status-${status}`;
-  const label = connected || status === "done" || status === "error" ? LABEL[status] : "Not Training";
-  const wsLabel = wsState === "open" ? "live" : wsState === "connecting" ? "connecting…" : "offline";
+  const label = connected || status === "done" || status === "error" ? tr(LABEL[status]) : tr("Not Training");
+  const wsLabel = wsState === "open" ? tr("live") : wsState === "connecting" ? tr("connecting…") : tr("offline");
   return (
     <div className="status-row">
       <div className={badgeClass}>

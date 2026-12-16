@@ -1,3 +1,4 @@
+import { useLanguage } from "./language";
 import { refreshQueue } from "./queue/state";
 import { attempt, useSaveProblem } from "./state/saves";
 import { useEffect } from "react";
@@ -9,6 +10,8 @@ import { Dashboard } from "./dashboard/Dashboard";
 import { ArchViewer } from "./arch/ArchViewer";
 
 export function App() {
+  const { tr, zh } = useLanguage();
+  useEffect(() => { document.documentElement.lang = zh ? "zh-CN" : "en"; }, [zh]);
   const problem = useSaveProblem(s => s.problem);
   const loadGlobalSettings = useUIStore((s) => s.loadGlobalSettings);
   const applyTreeUpdate = useUIStore((s) => s.applyTreeUpdate);
@@ -33,8 +36,8 @@ export function App() {
   return (
     <>
     {problem && <div className="save-problem" role="alert">{problem.message}
-      <button onClick={() => void attempt(problem.retry)}>Retry</button>
-      {!problem.persistent && <button onClick={() => useSaveProblem.setState({problem: null})}>Dismiss</button>}
+      <button onClick={() => void attempt(problem.retry)}>{tr("Retry")}</button>
+      {!problem.persistent && <button onClick={() => useSaveProblem.setState({problem: null})}>{tr("Dismiss")}</button>}
     </div>}
     <Switch>
       <Route path="/arch/:dataset/:model/:run" component={ArchViewer} />

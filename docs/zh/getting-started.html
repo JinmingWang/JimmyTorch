@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+
+<html data-theme="dark" lang="zh-CN">
+<head>
+<meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="配置 JimmyTorch 并运行内置的 MNIST 实验。" name="description"/>
+<title>开始使用 · JimmyTorch</title>
+<link href="../assets/images/jimmytorch-mark.svg" rel="icon" type="image/svg+xml"/><link href="../assets/css/site.css" rel="stylesheet"/><script defer="" src="../assets/js/site.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#content">跳至正文</a>
+<header class="site-header"><div class="header-inner"><a class="brand" href="index.html"><img alt="" src="../assets/images/jimmytorch-mark.svg"/><span>JimmyTorch 文档</span></a><div class="header-actions"><a class="button" href="https://github.com/JinmingWang/JimmyTorch">GitHub</a><button aria-controls="docs-navigation" aria-expanded="false" class="nav-toggle" data-nav-toggle="" type="button">菜单</button><button aria-label="使用浅色主题" class="icon-button" data-theme-toggle="" type="button">☀</button><a class="button language-switch" data-language-switch href="../getting-started.html" lang="en" hreflang="en">English</a></div></div></header>
+<div class="docs-shell">
+<aside class="sidebar" id="docs-navigation"><nav aria-label="文档导航"><p class="sidebar-label">快速入门</p><a href="index.html">概览</a><a aria-current="page" href="getting-started.html">开始使用</a><p class="sidebar-label">核心流程</p><a href="datasets.html">数据集</a><a href="models.html">模型</a><a href="training.html">训练与评估</a><a href="experiment-manager.html">实验管理器</a><p class="sidebar-label">参考资料</p><a href="utilities.html">专用工具</a><a href="api.html">API 参考</a></nav></aside>
+<main class="docs-main" id="content">
+<header class="page-head"><p class="eyebrow">快速入门</p><h1>开始使用</h1><p class="lede">先运行内置的 MNIST 示例，了解生成的文件，再换成自己的数据集和模型。</p></header>
+<section aria-labelledby="requirements"><h2 id="requirements">环境要求</h2>
+<p>请从源码目录运行 JimmyTorch。仓库目前未提供锁定版本的依赖清单。</p>
+<p>运行 MNIST 示例前，先安装适用于当前平台且版本匹配的 <code>torch</code> 与 <code>torchvision</code>，再安装其余训练依赖。</p>
+<pre><code>python -m pip install pandas matplotlib rich jaxtyping numpy</code></pre>
+<h3>可选依赖</h3>
+<div class="table-wrap"><table><thead><tr><th>功能</th><th>按需安装</th></tr></thead><tbody>
+<tr><td>读取 STL 网格</td><td>安装 <code>numpy-stl</code>。加载 OBJ、OFF 和 ASCII PLY，以及切片、投影，只需上述训练依赖。</td></tr>
+<tr><td>创建交互式 3D 图形</td><td><code>plotly</code></td></tr>
+<tr><td>统计前向 MACs 与 FLOPs</td><td>安装 <code>calflops</code> 及其依赖 <code>transformers</code>。缺少分析器时仍可完成训练并保存检查点。</td></tr>
+<tr><td>启动实验管理器面板</td><td>在运行面板的机器上安装 <code>aiohttp</code></td></tr>
+<tr><td>监控 CPU 内存</td><td>在训练机器上安装 <code>psutil</code></td></tr>
+<tr><td>监控 NVIDIA GPU 显存与利用率</td><td>在每台需要监控的训练机器上安装 <code>nvidia-ml-py</code></td></tr>
+<tr><td>写入 TensorBoard 日志</td><td>启用日志时安装 <code>tensorboard</code></td></tr>
+<tr><td>使用扩散采样器</td><td><code>tqdm</code></td></tr>
+</tbody></table></div>
+</section>
+<section aria-labelledby="checkout" class="section"><h2 id="checkout">1. 获取源码</h2>
+<pre><code>git clone https://github.com/JinmingWang/JimmyTorch.git
+cd JimmyTorch</code></pre>
+<p>请在仓库根目录运行入口脚本，确保 <code>from Models import ...</code> 等导入语句和默认的 <code>Runs/</code> 路径可正确解析。</p>
+</section>
+<section aria-labelledby="monitor" class="section"><h2 id="monitor">2. 启动监控面板（可选）</h2>
+<p>在仓库根目录安装 <code>aiohttp</code>，使用 Node.js 和 npm 构建面板。修改前端后请重新构建。面板从 <code>./Runs</code> 读取运行树。</p>
+<pre><code>python -m pip install aiohttp
+npm --prefix Training/ExperimentManager/frontend ci
+npm --prefix Training/ExperimentManager/frontend run build
+python -m Training.ExperimentManager</code></pre>
+<p>打开 <a href="http://127.0.0.1:9000">http://127.0.0.1:9000</a>。也可以指定其他运行目录或起始端口。</p>
+<pre><code>python -m Training.ExperimentManager \
+  --runs-root /path/to/project/Runs \
+  --host 127.0.0.1 \
+  --port 9000</code></pre>
+<div class="callout"><strong>监控服务可按需启用。</strong>训练将记录写入本地 SQLite。即使未启动 HTTP 服务或暂时无法连接，训练仍可继续。</div>
+</section>
+<section aria-labelledby="run" class="section"><h2 id="run">3. 运行内置实验</h2>
+<pre><code>python main.py</code></pre>
+<p>示例通过 <code>torchvision</code> 下载 MNIST，训练 <code>SampleCNN</code> 最多 10 个 epoch，然后测试最佳检查点。训练数据的前 54,000 张图像用于训练，其余 6,000 张用于验证。最终报告使用独立测试集。第一次运行需要联网，检测到 CUDA 时可能使用该设备。</p>
+</section>
+<section aria-labelledby="queue" class="section"><h2 id="queue">在后台运行示例</h2>
+<p>在本机面板中打开<strong>训练队列 → 模板 → SampleCNN → 使用</strong>。填写新的目录名和备注，点击<strong>加入队列</strong>。也可在项目根目录通过以下 Python 代码提交相同的任务。</p>
+<pre><code>from Training import TrainingQueue
+
+queue = TrainingQueue()
+job = queue.add_experiment("SampleCNN", dir_name="mnist_trial", comments="Check the baseline.")
+print(queue)</code></pre>
+<p>工作进程执行训练、验证和性能分析。仅直接运行 <code>python main.py</code> 脚本时还会单独执行测试。详见 <a href="training.html#queue">Python 队列操作</a>与<a href="experiment-manager.html#queue">面板操作</a>。</p>
+</section>
+<section aria-labelledby="output" class="section"><h2 id="output">4. 查看运行结果</h2>
+<p>对于 <code>python main.py</code>，请查看以下目录。队列任务使用提交时指定的名称。</p>
+<pre><code class="file-tree">Runs/
+└── MNISTSampleDataset/
+    └── SampleCNN/
+        └── sample_cnn_baseline/
+            ├── best.pth
+            ├── last.pth
+            ├── comments.txt
+            ├── test_report_test.csv
+            ├── model_arch.txt
+            └── status_and_log.sqlite</code></pre>
+<p>仅在 <code>enable_tensorboard</code> 为真时写入 TensorBoard 事件文件。实验管理器将元数据、标量和图像持久保存到 SQLite 文件。</p>
+</section>
+<section aria-labelledby="next" class="section"><h2 id="next">接下来</h2>
+<div class="card-grid">
+<a class="card link-card" href="datasets.html"><h3>定义数据 <span class="arrow">→</span></h3><p>实现 batch 字典和数据划分逻辑。</p></a>
+<a class="card link-card" href="models.html"><h3>定义模型 <span class="arrow">→</span></h3><p>实现前向传播、训练、评估和测试步骤。</p></a>
+<a class="card link-card" href="training.html"><h3>配置运行 <span class="arrow">→</span></h3><p>使用 <code>JimmyExperiment</code> 组装各个组件。</p></a>
+<a class="card link-card" href="experiment-manager.html"><h3>了解监控 <span class="arrow">→</span></h3><p>了解服务端、客户端与存储各自的职责。</p></a>
+</div>
+</section>
+</main>
+</div>
+<footer class="site-footer"><span>JimmyTorch 文档</span><span><a href="index.html">返回概览</a></span></footer>
+</body>
+</html>

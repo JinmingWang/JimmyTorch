@@ -1,3 +1,4 @@
+import { useLanguage } from "../../language";
 import { figuresFor, useRevision } from "../../state/runData";
 import { useEffect, useRef, useState } from "react";
 import { type RunNode } from "../../api/rest";
@@ -10,20 +11,23 @@ type Props = { nodes: RunNode[]; tags: string[]; close: () => void };
 type Mode = "Grid" | "Wipe" | "Difference";
 
 function Difference({ a, b }: { a: HTMLImageElement; b: HTMLImageElement }) {
+  const { tr } = useLanguage();
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => { drawDifference(ref.current!, a, b); }, [a, b]);
-  return <canvas ref={ref} aria-label="Absolute pixel difference" />;
+  return <canvas ref={ref} aria-label={tr("Absolute pixel difference")} />;
 }
 
 function Caption({ frame }: { frame: Frame }) {
+  const { tr } = useLanguage();
   return <div className="sync-caption" title={frame.node.path}>
     <FigureMarker node={frame.node} />
     <span>{frame.node.model} / {frame.node.run_name}</span>
-    <b>{frame.step != null ? "Step " + frame.step.toLocaleString() : "—"}</b>
+    <b>{frame.step != null ? tr("Step") + " " + frame.step.toLocaleString() : "—"}</b>
   </div>;
 }
 
 export function FigureComparison({ nodes, tags, close }: Props) {
+  const { tr } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const revision = useRevision(nodes.map(keyOf));
   const [tag, setTag] = useState(tags[0]);
@@ -150,7 +154,7 @@ export function FigureComparison({ nodes, tags, close }: Props) {
         recorder.current = null;
         setRecording(false);
       };
-      writer.onerror = () => { setPlaying(false); setError("Video recording failed."); };
+      writer.onerror = () => { setPlaying(false); setError(tr("Video recording failed.")); };
       writer.start();
       recorder.current = writer;
       canvas.current = sheet;
@@ -158,7 +162,7 @@ export function FigureComparison({ nodes, tags, close }: Props) {
       stream.getTracks().forEach((track) => track.stop());
       setPlaying(false);
       setRecording(false);
-      setError("This browser cannot record the grid.");
+      setError(tr("This browser cannot record the grid."));
     }
   }
 
@@ -172,37 +176,37 @@ export function FigureComparison({ nodes, tags, close }: Props) {
   }
   const transform = { transform: `translate(${pan.x}%, ${pan.y}%) scale(${zoom})` };
   const aligned = a?.image && b?.image && a.image.naturalWidth === b.image.naturalWidth && a.image.naturalHeight === b.image.naturalHeight;
-  return <dialog ref={dialog} className="sync-viewer" aria-label="Compare figures" onCancel={close}>
+  return <dialog ref={dialog} className="sync-viewer" aria-label={tr("Compare figures")} onCancel={close}>
     <header>
-      <strong>Compare figures</strong>
-      <select aria-label="Figure tag" disabled={recording} value={tag} onChange={(e) => setTag(e.target.value)}>
+      <strong>{tr("Compare figures")}</strong>
+      <select aria-label={tr("Figure tag")} disabled={recording} value={tag} onChange={(e) => setTag(e.target.value)}>
         {tags.map((t) => <option key={t}>{t}</option>)}
       </select>
-      <button onClick={close}>Close</button>
+      <button onClick={close}>{tr("Close")}</button>
     </header>
     <div className="sync-tools">
-      <select aria-label="Comparison mode" disabled={recording} value={mode} onChange={(e) => { setMode(e.target.value as Mode); changeZoom(1); }}>
-        <option>Grid</option><option>Wipe</option><option>Difference</option>
+      <select aria-label={tr("Comparison mode")} disabled={recording} value={mode} onChange={(e) => { setMode(e.target.value as Mode); changeZoom(1); }}>
+        <option value="Grid">{tr("Grid")}</option><option value="Wipe">{tr("Wipe")}</option><option value="Difference">{tr("Difference")}</option>
       </select>
-      <label><input type="checkbox" disabled={recording} checked={exact} onChange={(e) => setExact(e.target.checked)} /> Exact steps only</label>
-      <label>Zoom <input aria-label="Shared zoom" type="range" min="1" max="5" step=".25" value={zoom} onChange={(e) => changeZoom(+e.target.value)} /></label>
-      <button onClick={() => changeZoom(1)}>Fit</button>
+      <label><input type="checkbox" disabled={recording} checked={exact} onChange={(e) => setExact(e.target.checked)} /> {tr("Exact steps only")}</label>
+      <label>{tr("Zoom")} <input aria-label={tr("Shared zoom")} type="range" min="1" max="5" step=".25" value={zoom} onChange={(e) => changeZoom(+e.target.value)} /></label>
+      <button onClick={() => changeZoom(1)}>{tr("Fit")}</button>
       {mode === "Grid" && <>
         <button disabled={loading || !frames.length} onClick={() => {
           const sheet = document.createElement("canvas");
           drawGrid(sheet, frames, tag, target);
           sheet.toBlob((blob) => { if (blob) download(blob, `figure-grid-${target}.png`); });
-        }}>Save grid PNG</button>
+        }}>{tr("Save grid PNG")}</button>
         {canRecord && <button disabled={!recording && (loading || last < 1 || !frames.length)}
-          title={index === last ? "Record the entire timeline" : "Record from here to the end"} onClick={toggleRecording}>{recording ? "Stop & save" : "Record grid"}</button>}
+          title={index === last ? tr("Record the entire timeline") : tr("Record from here to the end")} onClick={toggleRecording}>{recording ? tr("Stop & save") : tr("Record grid")}</button>}
       </>}
     </div>
     {mode !== "Grid" && <div className="sync-tools">
-      {pair.map((value, i) => <select key={i} aria-label={i ? "Second run" : "First run"} value={value}
+      {pair.map((value, i) => <select key={i} aria-label={i ? tr("Second run") : tr("First run")} value={value}
         onChange={(e) => setPair(pair.map((v, j) => i === j ? +e.target.value : v))}>
         {nodes.map((n, j) => <option key={j} value={j} disabled={pair[1-i] === j}>{n.model} / {n.run_name}</option>)}
       </select>)}
-      {mode === "Difference" && <small>Pixel difference for aligned images · black is equal, brighter is larger</small>}
+      {mode === "Difference" && <small>{tr("Pixel difference for aligned images · black is equal, brighter is larger")}</small>}
     </div>}
     <div className="sync-content" data-zoomed={zoom > 1}
       onPointerDown={(e) => {
@@ -223,38 +227,38 @@ export function FigureComparison({ nodes, tags, close }: Props) {
       {mode === "Grid" ? <div className="sync-grid">
         {frames.map((f) => <article key={keyOf(f.node)}>
           <Caption frame={f} />
-          <div className="sync-image">{f.image ? <img draggable={false} src={f.image.src} style={transform} alt={f.node.run_name} /> : f.message}</div>
+          <div className="sync-image">{f.image ? <img draggable={false} src={f.image.src} style={transform} alt={f.node.run_name} /> : f.message && tr(f.message)}</div>
         </article>)}
       </div> : a && b && <article className="sync-pair">
         <Caption frame={a} /><Caption frame={b} />
         <div className="sync-image">
-          {!a.image || !b.image ? "Both runs need an image at this step." :
+          {!a.image || !b.image ? tr("Both runs need an image at this step.") :
             mode === "Difference" ? aligned ? <div className="sync-layer" style={transform}><Difference a={a.image} b={b.image} /></div> :
-              "Different image sizes. Choose matching images." :
+              tr("Different image sizes. Choose matching images.") :
             <>
               <img draggable={false} style={transform} src={b.image.src} alt={b.node.run_name} />
               <div className="sync-layer" style={{ clipPath: `inset(0 ${100-split}% 0 0)` }}>
                 <img draggable={false} style={transform} src={a.image.src} alt={a.node.run_name} />
               </div>
               <div className="sync-divider" style={{ left: split + "%" }} />
-              <input className="sync-wipe" aria-label="Wipe position" type="range" value={split} onChange={(e) => setSplit(+e.target.value)} />
+              <input className="sync-wipe" aria-label={tr("Wipe position")} type="range" value={split} onChange={(e) => setSplit(+e.target.value)} />
             </>}
         </div>
       </article>}
-      {loading && <span className="sync-loading">Loading…</span>}
-      {!loading && !frames.length && <p>No saved images available.</p>}
+      {loading && <span className="sync-loading">{tr("Loading…")}</span>}
+      {!loading && !frames.length && <p>{tr("No saved images available.")}</p>}
     </div>
     <footer>
       <button disabled={last < 1 || recording} onClick={() => {
         if (!playing && index === last) setIndex(0);
         setPlaying(!playing);
-      }}>{playing ? "Pause" : "Play"}</button>
-      <button aria-label="Previous step" disabled={recording || !index} onClick={() => seek(index - 1)}>‹</button>
-      <input aria-label="Shared figure step" type="range" min={0} max={Math.max(0, last)} disabled={recording || last < 1}
+      }}>{playing ? tr("Pause") : tr("Play")}</button>
+      <button aria-label={tr("Previous step")} disabled={recording || !index} onClick={() => seek(index - 1)}>‹</button>
+      <input aria-label={tr("Shared figure step")} type="range" min={0} max={Math.max(0, last)} disabled={recording || last < 1}
         value={index} aria-valuetext={String(target)} onChange={(e) => seek(+e.target.value)} />
-      <button aria-label="Next step" disabled={recording || index >= last} onClick={() => seek(index + 1)}>›</button>
-      <b>Target {target?.toLocaleString() ?? "—"}</b>
-      <small>{error || (exact ? "Exact matches" : "Nearest saved step")}</small>
+      <button aria-label={tr("Next step")} disabled={recording || index >= last} onClick={() => seek(index + 1)}>›</button>
+      <b>{tr("Target")} {target?.toLocaleString() ?? "—"}</b>
+      <small>{error || (exact ? tr("Exact matches") : tr("Nearest saved step"))}</small>
     </footer>
   </dialog>;
 }

@@ -1,3 +1,4 @@
+import { useLanguage } from "../language";
 import { summaryFor } from "../state/runData";
 import { useEffect, useMemo, useState } from "react";
 import type { ComparisonRun } from "../api/rest";
@@ -7,6 +8,7 @@ import { flattenSettings } from "./analysis";
 type Column = { run: ComparisonRun; settings: Map<string, string> | null };
 
 export function ParameterTable({ runs, onPick }: { runs: ComparisonRun[]; onPick: (key: string) => void }) {
+  const { tr, zh } = useLanguage();
   const tree = useUIStore((s) => s.tree);
   const [onlyChanges, setOnlyChanges] = useState(true);
   const [columns, setColumns] = useState<Column[]>([]);
@@ -41,21 +43,22 @@ export function ParameterTable({ runs, onPick }: { runs: ComparisonRun[]; onPick
   const shown = rows.filter((r) => !onlyChanges || r.changed);
   return <section className="parameter-panel">
     <header className="comparison-toolbar">
-      <div><h2>Hyperparameters</h2>
-        <div className="comparison-count">{loading ? "Reading configurations…" :
+      <div><h2>{tr("Hyperparameters")}</h2>
+        <div className="comparison-count">{loading ? tr("Reading configurations…") :
+          zh ? `${runs.length} 次运行的 ${rows.length} 个字段中，${rows.filter(r => r.changed).length} 个有差异` :
           `${rows.filter((r) => r.changed).length} of ${rows.length} fields differ across ${runs.length} runs`}</div>
       </div>
-      <label><input type="checkbox" checked={onlyChanges} onChange={(e) => setOnlyChanges(e.target.checked)} /> Show differences only</label>
+      <label><input type="checkbox" checked={onlyChanges} onChange={(e) => setOnlyChanges(e.target.checked)} /> {tr("Show differences only")}</label>
     </header>
     {!loading && (columns.length ? <>
       <div className="parameter-scroll">
-        <table aria-label="Hyperparameters by run">
-          <thead><tr><th scope="col">Parameter</th>{columns.map(({ run, settings }) => {
+        <table aria-label={tr("Hyperparameters by run")}>
+          <thead><tr><th scope="col">{tr("Parameter")}</th>{columns.map(({ run, settings }) => {
             const key = keyOf(run);
             const node = findRun(tree, key);
             return <th key={key} scope="col"><button type="button" onClick={() => onPick(key)} title={run.dataset}>
               <span><i style={{ background: node ? effectiveColor(node) : undefined }} />{run.model}</span>{run.run_name}
-              {!settings && <small>Unavailable</small>}
+              {!settings && <small>{tr("Unavailable")}</small>}
             </button></th>;
           })}</tr></thead>
           <tbody>{shown.map(({ key, values, changed }) => <tr key={key} className={changed ? "changed" : ""}>
@@ -67,8 +70,8 @@ export function ParameterTable({ runs, onPick }: { runs: ComparisonRun[]; onPick
         </table>
       </div>
       <p className="comparison-count">{!shown.length ?
-        !rows.length ? "No saved hyperparameters." : "No differences found. Turn off the filter to see all fields." :
-        "Highlighted cells differ from the first run. A dash means no recorded value."}</p>
-    </> : <p>Check runs in the tree to compare their settings.</p>)}
+        !rows.length ? tr("No saved hyperparameters.") : tr("No differences found. Turn off the filter to see all fields.") :
+        tr("Highlighted cells differ from the first run. A dash means no recorded value.")}</p>
+    </> : <p>{tr("Check runs in the tree to compare their settings.")}</p>)}
   </section>;
 }

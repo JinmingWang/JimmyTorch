@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+
+<html data-theme="dark" lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="JimmyTorch 是一个轻量的 PyTorch 科研框架，涵盖数据集、模型、训练与实验管理。" name="description"/>
+<title>JimmyTorch 文档</title>
+<link href="../assets/images/jimmytorch-mark.svg" rel="icon" type="image/svg+xml"/>
+<link href="../assets/css/site.css" rel="stylesheet"/>
+<script defer="" src="../assets/js/site.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#content">跳至正文</a>
+<header class="site-header">
+<div class="header-inner">
+<a class="brand" href="index.html"><img alt="" src="../assets/images/jimmytorch-mark.svg"/><span>JimmyTorch 文档</span></a>
+<div class="header-actions">
+<a class="button" href="https://github.com/JinmingWang/JimmyTorch">GitHub</a>
+<button aria-controls="docs-navigation" aria-expanded="false" class="nav-toggle" data-nav-toggle="" type="button">菜单</button>
+<button aria-label="使用浅色主题" class="icon-button" data-theme-toggle="" type="button">☀</button><a class="button language-switch" data-language-switch href="../index.html" lang="en" hreflang="en">English</a>
+</div>
+</div>
+</header>
+<div class="docs-shell">
+<aside class="sidebar" id="docs-navigation">
+<nav aria-label="文档导航">
+<p class="sidebar-label">快速入门</p>
+<a aria-current="page" href="index.html">概览</a>
+<a href="getting-started.html">开始使用</a>
+<p class="sidebar-label">核心流程</p>
+<a href="datasets.html">数据集</a>
+<a href="models.html">模型</a>
+<a href="training.html">训练与评估</a>
+<a href="experiment-manager.html">实验管理器</a>
+<p class="sidebar-label">参考资料</p>
+<a href="utilities.html">专用工具</a>
+<a href="api.html">API 参考</a>
+</nav>
+</aside>
+<main class="docs-main" id="content">
+<section class="hero">
+<p class="eyebrow">PyTorch 科研基础框架</p>
+<h1>轻量框架，<wbr>完整实验流程</h1>
+<p class="lede">JimmyTorch 将优先使用 GPU 的数据集、明确的模型步骤、代码化配置、可复现训练和可长期保存记录的实验面板整合在一起。</p>
+<div class="hero-actions">
+<a class="button primary" href="getting-started.html">运行第一个实验</a>
+<a class="button" href="experiment-manager.html">查看监控面板</a>
+</div>
+</section>
+<section aria-labelledby="why" class="section">
+<p class="eyebrow">为什么选择 JimmyTorch</p>
+<h2 id="why">各环节分工明确</h2>
+<div class="feature-grid three">
+<article class="feature-card"><span class="number">01</span><h3>用字典约定接口</h3><p>数据集提供具名张量。模型按需取用，并为返回的损失和输出命名。</p></article>
+<article class="feature-card"><span class="number">02</span><h3>用代码配置实验</h3><p><code>DynamicConfig</code> 支持延迟实例化，便于在一处调整模型、数据、优化器和学习率调度器的设置。</p></article>
+<article class="feature-card"><span class="number">03</span><h3>保存实验记录</h3><p>每次运行都单独保存检查点、元数据、指标和图像。启用面板后即可对比这些记录。</p></article>
+</div>
+</section>
+<section aria-labelledby="architecture" class="section">
+<p class="eyebrow">系统架构</p>
+<h2 id="architecture">从一个 batch 到一份实验记录</h2>
+<div class="diagram"><img alt="JimmyTorch 的数据、模型、训练器、实验配置与监控架构" src="../assets/images/architecture.svg"/></div>
+<p>使用<a href="training.html#queue">训练队列</a>安排实验，在面板中<a href="experiment-manager.html#queue">管理模板和待运行任务</a>。关闭面板后，训练和队列仍可继续运行。<code>ExperimentLogger</code> 将记录写入本地 SQLite，<code>ExperimentManagerClient</code> 通过后台线程尽力上报实时状态。</p>
+</section>
+<section aria-labelledby="experiment-space" class="section">
+<p class="eyebrow">自由组合</p>
+<h2 id="experiment-space">数据集与模型可灵活配对</h2>
+<div class="diagram"><img alt="交织的线条表示数据集与模型的组合，环绕的粒子代表重复运行，轮廓区分不同实验" src="../assets/images/experiment-space.svg"/></div>
+<p>任何数据集都可以搭配与其兼容的模型。每种组合可以用多组配置重复运行，结果分实验保存，方便比较。你可以按研究需要组织流程。</p>
+</section>
+<section aria-labelledby="areas" class="section">
+<p class="eyebrow">文档导航</p>
+<h2 id="areas">按任务查阅</h2>
+<div class="card-grid">
+<a class="card link-card" href="datasets.html"><span class="tag">数据</span><h3>实现数据集 <span class="arrow">→</span></h3><p>按 batch 索引、划分数据集、优先加载到 GPU，以及用队列预处理数据。</p></a>
+<a class="card link-card" href="models.html"><span class="tag">模型</span><h3>实现模型 <span class="arrow">→</span></h3><p>步骤接口、混合精度、可复用层、损失函数与检查点。</p></a>
+<a class="card link-card" href="training.html"><span class="tag">运行</span><h3>配置实验 <span class="arrow">→</span></h3><p>动态配置、学习率调度器、评估频率与输出文件。</p></a>
+<a class="card link-card" href="experiment-manager.html"><span class="tag">监控</span><h3>使用实验管理器 <span class="arrow">→</span></h3><p>启动服务、查看实时状态、对比运行并了解数据的保存方式。</p></a>
+<a class="card link-card" href="utilities.html"><span class="tag">扩展</span><h3>使用专用工具 <span class="arrow">→</span></h3><p>扩散模型、轨迹、序列、网格切片、投影与有符号距离图。</p></a>
+<a class="card link-card" href="api.html"><span class="tag">查询</span><h3>浏览公共 API <span class="arrow">→</span></h3><p>根据源码整理的主要类和函数索引。</p></a>
+</div>
+</section>
+<section aria-labelledby="manager-preview" class="section">
+<p class="eyebrow">实验管理器</p>
+<h2 id="manager-preview">实时监控训练，回顾历次实验</h2>
+<div class="screenshot"><img alt="JimmyTorch 实验管理器中的实时进度与实验对比示例，数据已经脱敏" src="../assets/images/experiment-manager.png"/></div>
+<p class="caption">在同一面板中查看实时进度与资源占用、选择运行记录、对比标量、浏览图像、记录笔记和查看模型架构。</p>
+</section>
+<section aria-labelledby="principles" class="section">
+<p class="eyebrow">设计原则</p>
+<h2 id="principles">围绕实验需求的设计</h2>
+<ul aria-label="JimmyTorch 设计原则" class="pill-row">
+<li class="pill">具名数据</li><li class="pill">明确的执行步骤</li><li class="pill">日志优先保存在本地</li><li class="pill">可复现的运行</li><li class="pill">按需启用监控</li><li class="pill">可从源码扩展</li>
+</ul>
+</section>
+</main>
+</div>
+<footer class="site-footer"><span>JimmyTorch 文档</span><span>采用 Apache-2.0 许可证</span></footer>
+</body>
+</html>

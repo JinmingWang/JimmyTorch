@@ -1,3 +1,4 @@
+import { useLanguage } from "../../language";
 import { keyOf } from "../../state/uiStore";
 import { figuresFor, useRevision } from "../../state/runData";
 import { useEffect, useState } from "react";
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function FigurePopup({ tag, node, onClose }: Props) {
+  const { tr } = useLanguage();
   const [step, setStep] = useState<number | null>(null);
   const [entries, setEntries] = useState<{ step: number }[]>([]);
   const revision = useRevision([keyOf(node)]);
@@ -29,7 +31,7 @@ export function FigurePopup({ tag, node, onClose }: Props) {
       <div className="fullscreen-inner figure-popup" onClick={(e) => e.stopPropagation()}>
         <div className="figure-popup-header">
           <span>{tag} — <FigureMarker node={node} /> {node.dataset} / {node.model} / {node.run_name}</span>
-          <button type="button" className="curve-btn" onClick={onClose}>Close</button>
+          <button type="button" className="curve-btn" onClick={onClose}>{tr("Close")}</button>
         </div>
         <div className="figure-popup-body">
           {step !== null ? (
@@ -38,7 +40,7 @@ export function FigurePopup({ tag, node, onClose }: Props) {
               alt={`${tag} step ${step}`}
             />
           ) : (
-            <div className="curve-empty">No figures.</div>
+            <div className="curve-empty">{tr("No figures.")}</div>
           )}
         </div>
         {entries.length > 1 && (

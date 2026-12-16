@@ -1,3 +1,4 @@
+import { useLanguage } from "../language";
 import { useLayoutEffect, useRef, useState } from "react";
 import { barLayout, format, scale, type Grouping } from "./plotGeometry";
 
@@ -18,6 +19,7 @@ function shorten(label: string, width: number) {
 }
 
 export function BarPlot({ runs, grouping, horizontal, title, selected, onPick, onClear }: Props) {
+  const { tr, zh } = useLanguage();
   const frame = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 640, height: 480 });
   const [tip, setTip] = useState<{ key: string; x: number; y: number } | null>(null);
@@ -51,7 +53,7 @@ export function BarPlot({ runs, grouping, horizontal, title, selected, onPick, o
   const axis = scale(runs.map((r) => r.value), tickCount, true);
   const position = (t: number) => horizontal ? left + t * width : top + (1 - t) * height;
   const zero = position(axis.position(0));
-  const category = grouped ? "Runs by model" : "Runs";
+  const category = grouped ? tr("Runs by model") : tr("Runs");
   const labelY = top + height + (negative ? valueSpace : 0) + 22;
   const modelY = labelY + (turnNames ? 88 : 0);
   const active = runs.find((r) => r.key === tip?.key);
@@ -64,7 +66,7 @@ export function BarPlot({ runs, grouping, horizontal, title, selected, onPick, o
   return <div className="scatter-frame bar-frame" ref={frame}>
     <div className="bar-scroll" onScroll={() => setTip(null)}>
       <svg className="bar-plot" width={left + width + right} height={top + height + bottom}
-        role="group" aria-label={`Bar chart of ${title} by ${category}`} onClick={onClear}>
+        role="group" aria-label={zh ? `按${category}展示${title}的柱状图` : `Bar chart of ${title} by ${category}`} onClick={onClear}>
         <rect className="scatter-area" x={left} y={top} width={width} height={height} />
         {axis.ticks.map((tick, i) => {
           const at = position(tick.at);

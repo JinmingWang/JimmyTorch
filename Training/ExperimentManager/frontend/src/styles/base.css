@@ -137,9 +137,15 @@ body {
 }
 
 @media (max-width: 800px) {
-  .app-header, .app-header-right { flex-wrap: wrap; }
-  .app-header-right { width: 100%; }
-  .app-header-right .run-tag { order: 1; max-width: 100%; }
+  .app-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: .65rem;
+  }
+  .app-header-right { display: contents; }
+  .app-header-right .comparison-link { grid-area: 2 / 1 / 3 / -1; justify-self: start; }
+  .app-header-right .run-tag { grid-area: 3 / 1 / 4 / -1; justify-self: start; max-width: 100%; }
+  .theme-toggle:not(.language-toggle) span { display: none; }
 }
 
 .run-tag {
@@ -489,3 +495,43 @@ body {
   background: #872e28;
 }
 .save-problem button { margin-left: .75rem; cursor: pointer; }
+
+.language-toggle {
+  justify-content: center;
+  min-width: 4.75rem;
+  flex-shrink: 0;
+  letter-spacing: normal;
+  text-transform: none;
+  font: 600 .82rem var(--font);
+}
+.theme-toggle { min-height: 2.1rem; white-space: nowrap; }
+.progress-labels { flex-wrap: wrap; gap: .25rem .75rem; }
+.metric-card, .lr-panel > * { min-width: 0; }
+.lr-form button { white-space: nowrap; }
+@container resources (width < 40rem) {
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .time-card { grid-column: 1 / -1; flex-direction: row; justify-content: space-around; }
+  .metric-value { font-size: 1rem; }
+}
+@container resources (width < 27rem) {
+  .metric-grid, .lr-panel { grid-template-columns: minmax(0, 1fr); }
+  .metric-card { padding: .75rem; }
+  .gpu-card .history-line { flex-wrap: wrap; gap: .25rem; }
+}
+@media (max-width: 600px) {
+  .app { padding: .85rem .75rem 2rem; }
+  .app-header { gap: .55rem; margin-bottom: 1rem; padding-bottom: .85rem; }
+  .brand { gap: .45rem; }
+  .brand-title { font-size: .95rem; }
+  .brand-eyebrow { font-size: .65rem; }
+  .brand-mark { width: 32px; height: 32px; flex-basis: 32px; }
+  .section { padding: .95rem .75rem; }
+  .training-panels { --rail: 2.4rem; --gap: .45rem; }
+  .status-row { flex-wrap: wrap; gap: .4rem; }
+}
+@media (max-width: 410px) {
+  .app-header .brand-mark { display: none; }
+  .app-header .theme-toggle { padding-inline: .55rem; min-width: 2.1rem; }
+  .app-header .language-toggle { min-width: 4.3rem; }
+  .brand-title { font-size: .85rem; }
+}

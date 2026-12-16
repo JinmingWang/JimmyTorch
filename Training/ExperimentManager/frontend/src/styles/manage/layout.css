@@ -90,3 +90,17 @@
   .manage-tree, .manage-summary { max-height: 400px; }
   .curve-grid-wrap .curve-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+@media (max-width: 1040px) {
+  .curve-grid-wrap .curve-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 800px) {
+  .manage-summary { overflow: auto; }
+  .manage-sidebar.is-collapsed { min-height: 0; }
+  .manage-sidebar.is-collapsed .manage-pane-toggle-label { display: block; }
+  .manage-sidebar.is-collapsed .manage-pane-toggle { justify-content: space-between; padding-left: .5rem; }
+}
+@media (max-width: 600px) {
+  .manage-curves, .manage-summary, .manage-tree { padding: .55rem; }
+  .curves-toolbar { flex-wrap: wrap; }
+}

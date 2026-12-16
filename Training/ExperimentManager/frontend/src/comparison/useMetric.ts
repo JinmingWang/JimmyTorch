@@ -1,3 +1,4 @@
+import { useLanguage } from "../language";
 import { historyFor } from "../state/runData";
 import { useEffect, useMemo, useState } from "react";
 import type { ComparisonRun } from "../api/rest";
@@ -14,6 +15,7 @@ export type NumericAxis = {
 type History = { request: object; traces: Map<string, Trace>; failed: number };
 
 export function useMetric(axis: NumericAxis | null, runs: ComparisonRun[]) {
+  const { tr, zh } = useLanguage();
   const field = axis?.family === "metrics" ? axis.field : "";
   const stat = axis?.reduction ?? "last";
   const needsHistory = !!field && !["last", "lowest", "highest"].includes(stat);
@@ -40,27 +42,27 @@ export function useMetric(axis: NumericAxis | null, runs: ComparisonRun[]) {
   return useMemo(() => {
     const values = new Map<string, number>();
     const pending = !!request && history?.request !== request;
-    let note = axis?.family === "metrics" ? "Computed from retained samples." : "";
+    let note = axis?.family === "metrics" ? tr("Computed from retained samples.") : "";
     if (!axis || pending) return { values, pending, note };
     const traces = history?.request === request ? history.traces : undefined;
     const failed = traces ? history?.failed : 0;
     let arg = axis.argument ? Number(axis.argument) : undefined;
     if (stat === "common" && traces) {
       arg = failed ? undefined : latestCommon([...traces.values()]);
-      note = arg == null ? "No exact shared retained step." : `Step ${arg.toLocaleString()} retained by ${traces.size} runs with this metric.`;
+      note = arg == null ? tr("No exact shared retained step.") : zh ? `${traces.size} 次运行都保留了第 ${arg.toLocaleString()} 步的该指标。` : `Step ${arg.toLocaleString()} retained by ${traces.size} runs with this metric.`;
     } else if (stat === "step" || stat === "mean") {
       if (arg == null || !Number.isSafeInteger(arg) || arg < (stat === "mean" ? 1 : 0)) {
-        return { values, pending, note: stat === "step" ? "Enter a nonnegative integer step." : "Enter a positive integer count." };
+        return { values, pending, note: stat === "step" ? tr("Enter a nonnegative integer step.") : tr("Enter a positive integer count.") };
       }
-      note = stat === "step" ? "Exact retained step only." : "Requires at least N retained steps.";
+      note = stat === "step" ? tr("Exact retained step only.") : tr("Requires at least N retained steps.");
     } else if (stat === "auc") {
       const intervals = runs.flatMap(run => {
         const steps = Array.from(traces?.get(keyOf(run))?.keys() ?? []);
         return steps.length > 1 ? [`${run.model}/${run.run_name} [${steps[0]}, ${steps.at(-1)}]`] : [];
       });
-      note = "Trapezoids over retained steps. " + intervals.join(" · ");
+      note = tr("Trapezoids over retained steps. ") + intervals.join(" · ");
     }
-    if (failed) note += ` ${failed} histories unavailable. Try Refresh.`;
+    if (failed) note += zh ? ` ${failed} 份历史记录不可用，请尝试刷新。` : ` ${failed} histories unavailable. Try Refresh.`;
     for (const run of runs) {
       const key = keyOf(run);
       const trace = traces?.get(key);
@@ -70,5 +72,5 @@ export function useMetric(axis: NumericAxis | null, runs: ComparisonRun[]) {
       if (value != null && Number.isFinite(value)) values.set(key, value);
     }
     return { values, pending, note };
-  }, [axis, field, history, request, runs, stat]);
+  }, [axis, field, history, request, runs, stat, tr, zh]);
 }

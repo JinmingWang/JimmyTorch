@@ -1,3 +1,4 @@
+import { useLanguage } from "../language";
 import { useState } from "react";
 import { useLiveStore } from "../state/liveStore";
 import { changeQueue, findEntry, jobTitle, refreshQueue, useQueue, type Job, type Entry } from "./state";
@@ -25,6 +26,7 @@ function summary(job: Job, entry?: Entry) {
 }
 
 export function QueuePanel() {
+  const { tr, zh, serverLabel } = useLanguage();
   const { data, busy, error } = useQueue();
   const ws = useLiveStore(s => s.wsState);
   const [problem, setProblem] = useState("");
@@ -32,7 +34,7 @@ export function QueuePanel() {
   const [editor, setEditor] = useState<Editor>();
   const [drag, setDrag] = useState<{ id: string; revision: number; over?: number }>();
   if (!data) return error ? <div className="section queue-panel" role="alert">
-    {error} <button onClick={() => void refreshQueue()}>Retry queue</button>
+    {error} <button onClick={() => void refreshQueue()}>{tr("Retry queue")}</button>
   </div> : null;
 
   const active = data.jobs.find(j => j.status !== "pending");
@@ -65,13 +67,13 @@ export function QueuePanel() {
         setDrag(undefined);
       }}>
       <div className="queue-position">
-        <span className="queue-handle" title="Drag to reorder" aria-hidden="true" draggable={!busy}
+        <span className="queue-handle" title={tr("Drag to reorder")} aria-hidden="true" draggable={!busy}
           onDragStart={e => {
             e.dataTransfer.setData("text/plain", job.id);
             e.dataTransfer.effectAllowed = "move";
             setDrag({ id: job.id, revision: data!.revision });
           }} onDragEnd={() => setDrag(undefined)}>⠿</span>
-        {index === 0 ? <strong>Next</strong> : index + 1}
+        {index === 0 ? <strong>{tr("Next")}</strong> : index + 1}
       </div>
       <div className="queue-name" title={job.function + " · " + job.id}>
         <strong>{name}</strong><small>{model}</small>
@@ -81,51 +83,51 @@ export function QueuePanel() {
         {!!job.kwargs.comments && <div className="queue-comment" title={String(job.kwargs.comments)}>{String(job.kwargs.comments)}</div>}
       </div>
       <div className="queue-actions">
-        <button aria-label={"Move " + name + " up"} title="Move up" disabled={busy || !index}
+        <button aria-label={zh ? "上移 " + name : "Move " + name + " up"} title={tr("Move up")} disabled={busy || !index}
           onClick={() => void change("move", job.id, index - 1)}>↑</button>
-        <button aria-label={"Move " + name + " down"} title="Move down" disabled={busy || index === pending.length - 1}
+        <button aria-label={zh ? "下移 " + name : "Move " + name + " down"} title={tr("Move down")} disabled={busy || index === pending.length - 1}
           onClick={() => void change("move", job.id, index + 1)}>↓</button>
-        <button onClick={() => setEditor({ job, action: "update" })}>Edit</button>
-        <button onClick={() => setEditor({ job, action: "duplicate" })}>Duplicate</button>
-        <button className="q-danger" disabled={busy} aria-label={"Remove " + name} title="Remove"
+        <button onClick={() => setEditor({ job, action: "update" })}>{tr("Edit")}</button>
+        <button onClick={() => setEditor({ job, action: "duplicate" })}>{tr("Duplicate")}</button>
+        <button className="q-danger" disabled={busy} aria-label={tr("Remove") + " " + name} title={tr("Remove")}
           onClick={() => {
-            if (confirm("Remove " + name + " from the queue?")) void change("remove", job.id);
+            if (confirm(zh ? `从队列移除「${name}」吗？` : "Remove " + name + " from the queue?")) void change("remove", job.id);
           }}>×</button>
       </div>
     </div>;
   }
 
-  return <section className="section queue-panel" aria-label="Training queue">
+  return <section className="section queue-panel" aria-label={tr("Training queue")}>
     <div className="queue-heading">
-      <h2 className="section-heading">Training Queue</h2>
+      <h2 className="section-heading">{tr("Training Queue")}</h2>
       <div className="queue-count" aria-live="polite">
-        {pending.length} waiting {data.paused && <b>Launches paused</b>}
+        {pending.length} {tr("waiting")} {data.paused && <b>{tr("Launches paused")}</b>}
       </div>
       <div className="queue-actions">
         <button onClick={() => void change(resume ? "resume" : "pause")}
-          title={resume ? "Continue launching jobs" : "Finish current training and hold pending jobs"}
-          disabled={busy || stopping || (!!active && !data.worker)}>{resume ? "Resume" : "Pause"}</button>
+          title={resume ? tr("Continue launching jobs") : tr("Finish current training and hold pending jobs")}
+          disabled={busy || stopping || (!!active && !data.worker)}>{resume ? tr("Resume") : tr("Pause")}</button>
         <button onClick={async () => {
           await refreshQueue(); setProblem(""); setLibrary(true);
-        }}>Templates{data.templates?.length ? " · " + data.templates.length : ""}</button>
+        }}>{tr("Templates")}{data.templates?.length ? " · " + data.templates.length : ""}</button>
         <button className="q-primary" onClick={async () => {
           await refreshQueue();
           setEditor({ action: "add" });
-        }}>+ Add training</button>
+        }}>{tr("+ Add training")}</button>
       </div>
     </div>
     {(error || problem) && <div role="alert">{error || problem} <button onClick={() => {
       setProblem(""); void refreshQueue();
-    }}>Refresh</button></div>}
-    {ws === "closed" && <p className="queue-warning">Offline · Changes will refresh on reconnection.</p>}
-    {data.waiting && <p className="queue-warning">{data.waiting}</p>}
-    {pending.length ? pending.map(row) : <p className="queue-idle">No training jobs waiting.</p>}
-    {library && !editor && <Dialog title="Training templates" close={() => setLibrary(false)}>
+    }}>{tr("Refresh")}</button></div>}
+    {ws === "closed" && <p className="queue-warning">{tr("Offline · Changes will refresh on reconnection.")}</p>}
+    {data.waiting && <p className="queue-warning">{serverLabel(data.waiting)}</p>}
+    {pending.length ? pending.map(row) : <p className="queue-idle">{tr("No training jobs waiting.")}</p>}
+    {library && !editor && <Dialog title={tr("Training templates")} close={() => setLibrary(false)}>
       {data.template_error && <p role="alert">{data.template_error}</p>}
       {problem && <p role="alert">{problem}</p>}
       <div className="template-list">
         {!data.templates?.length && !data.template_error &&
-          <p className="queue-idle">Save a training setup here to reuse it later.</p>}
+          <p className="queue-idle">{tr("Save a training setup here to reuse it later.")}</p>}
         {data.templates?.map(template => {
           const { name, entry, kwargs } = template;
           const model = (kwargs?.model_cfg as { cls?: string })?.cls?.split(".").pop();
@@ -136,11 +138,11 @@ export function QueuePanel() {
             <div className="queue-actions">
               <button disabled={!!template.error} onClick={() => {
                 setLibrary(false); setEditor({ action: "add", template });
-              }}>Use</button>
-              <button disabled={!!template.error} onClick={() => setEditor({ action: "template", template })}>Edit</button>
-              <button className="q-danger" disabled={busy} aria-label={"Delete template " + name}
-                title="Delete template" onClick={async () => {
-                  if (!confirm("Delete template “" + name + "”? Queued jobs will keep their settings.")) return;
+              }}>{tr("Use")}</button>
+              <button disabled={!!template.error} onClick={() => setEditor({ action: "template", template })}>{tr("Edit")}</button>
+              <button className="q-danger" disabled={busy} aria-label={tr("Delete template") + " " + name}
+                title={tr("Delete template")} onClick={async () => {
+                  if (!confirm(zh ? `删除模板「${name}」吗？已排队的任务将保留原设置。` : "Delete template “" + name + "”? Queued jobs will keep their settings.")) return;
                   setProblem("");
                   try { await changeQueue({ action: "delete_template", original: name, version: data.template_version },
                     data.revision); } catch (e) { setProblem(String(e)); }
@@ -149,9 +151,9 @@ export function QueuePanel() {
           </div>;
         })}
       </div>
-      <div className="queue-footer"><small>Templates never start a training job.</small>
+      <div className="queue-footer"><small>{tr("Templates never start a training job.")}</small>
         <button className="q-primary" disabled={!data.template_version} onClick={() => setEditor({ action: "template" })}>
-          + New template
+          {tr("+ New template")}
         </button>
       </div>
     </Dialog>}

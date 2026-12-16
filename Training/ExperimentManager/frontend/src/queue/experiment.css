@@ -101,3 +101,14 @@
 .exp-note { margin: .8rem 0 0; font-size: .74rem; color: var(--text-dim); }
 .experiment-form .queue-footer { padding-inline: 1rem; }
 .queue-dialog .experiment-form [role=alert] { padding: .5rem 1rem; margin: 0; border-top: 1px solid var(--border); }
+
+/* Stack groups on phones so the dialog has a single vertical scroll area. */
+@media (max-width: 600px) {
+  .exp-grid { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+  .exp-grid section { max-height: none; }
+  .exp-grid section + section { border-left: 0; border-top: 1px solid var(--border); }
+  .exp-parameters { overflow: visible; }
+  .queue-dialog:has(.experiment-form) { max-width: calc(100% - 1rem); scroll-padding-bottom: 6rem; }
+  .queue-dialog .queue-footer { gap: .45rem; }
+  .queue-dialog .queue-footer button { padding-inline: .48rem; }
+}

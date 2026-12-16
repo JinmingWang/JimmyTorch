@@ -151,3 +151,15 @@ html:has(.queue-dialog:modal) {
 .queue-dialog .template-name input { width: min(16rem, 22vw); }
 .queue-dialog .template-picker { width: min(16rem, 22vw); }
 .queue-dialog:has(.template-name, .template-picker):not(:has(.experiment-form)) { width: min(54rem, 96vw); }
+
+@media (max-width: 850px) {
+  .queue-dialog .queue-heading { flex-wrap: wrap; }
+  .queue-dialog .queue-heading > button { order: -1; }
+  .queue-dialog .queue-heading h3 { order: -2; flex: 1; }
+  .queue-dialog .queue-mode { order: 1; }
+  .queue-dialog .queue-project { flex-basis: 100%; }
+  .queue-dialog .template-picker, .queue-dialog .template-name { order: 2; flex: 1 1 9rem; }
+  .queue-dialog .template-name input { flex: 1; }
+  .queue-footer small { flex-basis: 100%; }
+  .queue-dialog details .queue-fields { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); }
+}

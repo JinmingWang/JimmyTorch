@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+
+<html data-theme="dark" lang="zh-CN">
+<head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><meta content="根据源码整理的 JimmyTorch API 参考。" name="description"/><title>API 参考 · JimmyTorch</title><link href="../assets/images/jimmytorch-mark.svg" rel="icon" type="image/svg+xml"/><link href="../assets/css/site.css" rel="stylesheet"/><script defer="" src="../assets/js/site.js"></script></head>
+<body>
+<a class="skip-link" href="#content">跳至正文</a><header class="site-header"><div class="header-inner"><a class="brand" href="index.html"><img alt="" src="../assets/images/jimmytorch-mark.svg"/><span>JimmyTorch 文档</span></a><div class="header-actions"><a class="button" href="https://github.com/JinmingWang/JimmyTorch">GitHub</a><button aria-controls="docs-navigation" aria-expanded="false" class="nav-toggle" data-nav-toggle="" type="button">菜单</button><button aria-label="使用浅色主题" class="icon-button" data-theme-toggle="" type="button">☀</button><a class="button language-switch" data-language-switch href="../api.html" lang="en" hreflang="en">English</a></div></div></header>
+<div class="docs-shell"><aside class="sidebar" id="docs-navigation"><nav aria-label="文档导航"><p class="sidebar-label">快速入门</p><a href="index.html">概览</a><a href="getting-started.html">开始使用</a><p class="sidebar-label">核心流程</p><a href="datasets.html">数据集</a><a href="models.html">模型</a><a href="training.html">训练与评估</a><a href="experiment-manager.html">实验管理器</a><p class="sidebar-label">参考资料</p><a href="utilities.html">专用工具</a><a aria-current="page" href="api.html">API 参考</a></nav></aside>
+<main class="docs-main" id="content">
+<header class="page-head"><p class="eyebrow">参考资料 / 公共接口</p><h1>API 参考</h1><p class="lede">本页列出主要导出类与函数，签名与当前源码一致。详细用法见相应的流程文档。</p></header>
+<section aria-labelledby="core"><h2 id="core">核心组件</h2>
+<div class="table-wrap"><table><thead><tr><th>API</th><th>签名或主要成员</th><th>用途</th></tr></thead><tbody>
+<tr><td><code>DynamicConfig</code></td><td><code>(cls, **kwargs)</code>; <code>build</code>, <code>arguments</code>, <code>add</code>, <code>remove</code></td><td>根据可修改的关键字参数配置延迟创建对象。</td></tr>
+<tr><td><a href="training.html#queue"><code>Training.TrainingQueue</code></a></td><td><code>(runs_root="Runs")</code> · <code>add</code>, <a href="training.html#templates"><code>add_experiment(template=None, **kwargs)</code></a>, <code>register</code>, <code>jobs</code>, <code>history</code>, <code>move</code>, <code>update</code>, <code>remove</code>, <code>pause</code>, <code>resume</code>, <code>stop</code></td><td>在新进程中运行实验、指定名称的实验模板或训练函数。两种提交方式均返回任务 ID。</td></tr>
+<tr><td><code>JimmyExperiment</code></td><td><code>(comments, dir_name=None)</code>; <code>start(checkpoint=None)</code>, <code>test(model, test_set)</code></td><td>构建组件、准备运行环境、启动训练并按 batch 测试。</td></tr>
+<tr><td><code>JimmyTrainer</code></td><td><code>start()</code>, <code>evaluate(dataset, compute_avg=True, pm=None, tm=None)</code></td><td>管理训练循环、评估、日志、调度与检查点。</td></tr>
+</tbody></table></div>
+</section>
+<section aria-labelledby="data" class="section"><h2 id="data">数据集</h2>
+<div class="table-wrap"><table><thead><tr><th>API</th><th>签名</th><th>用途</th></tr></thead><tbody>
+<tr><td><code>JimmyDataset</code></td><td><code>(set_name, batch_size, drop_last=False, shuffle=False)</code></td><td>可迭代基类，按从 0 开始的 batch 索引返回数据。</td></tr>
+<tr><td><code>MultiThreadLoader</code></td><td><code>(dataset, queue_size=3)</code></td><td>使用单个生产线程的预取队列。</td></tr>
+<tr><td><code>cropPadSequence</code></td><td><code>(seq, target_len, pad_value=0.0)</code></td><td>沿第一维裁剪或填充张量。</td></tr>
+<tr><td><code>DEVICE</code></td><td>模块变量</td><td>优先使用 CUDA，无法使用时回退到 CPU。</td></tr>
+</tbody></table></div>
+<p>轨迹与 3D 相关的导出项见<a href="utilities.html">专用工具</a>。</p>
+</section>
+<section aria-labelledby="model" class="section"><h2 id="model">模型</h2>
+<div class="table-wrap"><table><thead><tr><th>API</th><th>签名或成员</th><th>用途</th></tr></thead><tbody>
+<tr><td><code>JimmyModel</code></td><td><code>(optimizer_cls=None, optimizer_args=None, mixed_precision=False, compile_model=False, clip_grad=0.0)</code></td><td>模型基类，提供优化器、AMP、检查点与各步骤的接口。</td></tr>
+<tr><td><code>FCLayers</code> / <code>MLP</code></td><td><code>(channel_list, act, final_act=None)</code></td><td>多层线性网络，中间层共享激活模块。</td></tr>
+<tr><td><code>PosEncoderSinusoidal</code></td><td><code>(dim, max_len=5000, merge_mode="add", d_pe=None)</code></td><td>固定位置编码，支持相加或拼接。</td></tr>
+<tr><td><code>PosEncoderLearned</code></td><td><code>(dim, max_len=5000, merge_mode="add")</code></td><td>可学习的位置编码。</td></tr>
+<tr><td><code>PosEncoderRotary</code></td><td><code>(dim, max_len=5000, base=10000.0)</code></td><td>旋转位置编码，<code>dim</code> 必须为偶数。</td></tr>
+<tr><td><code>PatchMaker1D</code></td><td><code>(patch_size, stride=1, patch_as_vector=True)</code></td><td>用滑动窗口提取一维序列片段。</td></tr>
+<tr><td><code>PatchMaker2D</code></td><td><code>(patch_size, stride=1, patch_as_vector=True, flatten=True)</code></td><td>用滑动窗口提取图像块。</td></tr>
+</tbody></table></div>
+<h3>自动生成的卷积块</h3>
+<p><code>Models.Basics</code> 提供一维和二维的预激活与后激活组合。可将 BatchNorm（<code>Bn</code>）、InstanceNorm（<code>In</code>）或 GroupNorm（<code>Gn</code>）与 ReLU、LeakyReLU、GELU 或 SiLU 搭配。后激活按 <code>Conv{1D|2D}{Norm}{Activation}</code> 命名，预激活按 <code>{Norm}{Activation}Conv{1D|2D}</code> 命名。</p>
+<h3>注意力与实用模块</h3>
+<div class="table-wrap"><table><thead><tr><th>API</th><th>签名</th></tr></thead><tbody>
+<tr><td><code>SELayer1D</code> / <code>SELayer2D</code></td><td><code>(c_in, reduction=16)</code></td></tr>
+<tr><td><code>MHSA</code></td><td><code>(d_in, num_heads, dropout=0.0)</code></td></tr>
+<tr><td><code>MHCA</code></td><td><code>(d_in, d_cond, num_heads, dropout=0.0)</code></td></tr>
+<tr><td><code>Transpose</code></td><td><code>(dim1, dim2)</code></td></tr>
+<tr><td><code>Permute</code></td><td><code>(*dims)</code></td></tr>
+<tr><td><code>Reshape</code></td><td><code>(*shape)</code></td></tr>
+<tr><td><code>PrintShape</code></td><td><code>(name="")</code></td></tr>
+<tr><td><code>Rearrange</code></td><td><code>(pattern, **known_dimensions)</code></td></tr>
+<tr><td><code>ResWrapper</code></td><td><code>(module)</code></td></tr>
+<tr><td><code>SequentialMultiIO</code></td><td>按 <code>nn.Sequential</code> 的标准方式构造</td></tr>
+</tbody></table></div>
+</section>
+<section aria-labelledby="loss" class="section"><h2 id="loss">损失函数与辅助函数</h2>
+<div class="table-wrap"><table><thead><tr><th>API</th><th>签名</th><th>用途</th></tr></thead><tbody>
+<tr><td><code>MaskedLoss</code></td><td><code>(base_loss)</code>; <code>forward(pred, target, mask)</code></td><td>对掩码选中的元素计算基础损失。</td></tr>
+<tr><td><code>SequentialLossWithLength</code></td><td><code>(base_loss)</code>; <code>forward(pred, target, lengths)</code></td><td>根据给定长度屏蔽序列中的填充位置。</td></tr>
+<tr><td><code>RMSE</code></td><td><code>()</code>; <code>forward(pred, target)</code></td><td>均方根误差。</td></tr>
+<tr><td><code>KLDLoss</code></td><td><code>(free_bits=-6.0)</code>; <code>forward(z_mean, z_logvar)</code></td><td>带可配置下限的 KL 散度。</td></tr>
+<tr><td><code>extendAs</code></td><td><code>(a, b)</code></td><td>在张量末尾扩展维度以匹配另一张量。</td></tr>
+<tr><td><code>getAutoCast</code></td><td><code>(data_sample, mixed_precision)</code></td><td>根据设备返回 autocast 上下文或空操作上下文。</td></tr>
+</tbody></table></div>
+</section>
+<section aria-labelledby="diffusion" class="section"><h2 id="diffusion">扩散过程</h2>
+<div class="table-wrap"><table><thead><tr><th>API</th><th>签名或成员</th><th>用途</th></tr></thead><tbody>
+<tr><td><code>DDPM</code></td><td><code>(min_beta=1e-4, max_beta=2e-3, max_diffusion_step=100, device="cuda", scale_mode="linear")</code>; <code>diffuseStep</code>, <code>diffuse</code>, <code>computeVelocity</code>, <code>denoiseStep</code>, <code>denoise</code>, <code>combineNoise</code></td><td>前向高斯扩散与相邻时间步的反向祖先采样。</td></tr>
+<tr><td><code>DDIM</code></td><td><code>(..., skip_step=1, eta=0.0)</code>; <code>diffuseStep</code>, <code>diffuse</code>, <code>denoiseStep</code>, <code>denoise</code>, <code>extractNoise</code>, <code>computeVelocity</code>, <code>extractVelocity</code></td><td>跳步隐式采样。<code>eta=0</code> 时为确定性采样，<code>eta</code> 为正时为随机采样。</td></tr>
+<tr><td><code>DPMSolverPP</code></td><td><code>(..., num_inference_steps=None, solver_order=2)</code>; <code>diffuseStep</code>, <code>diffuse</code>, <code>computeVelocity</code>, <code>samplingTimesteps</code>, <code>denoiseStep</code>, <code>denoise</code></td><td>基于数据预测的一阶或二阶确定性多步求解器，支持自动生成或显式指定时间表。</td></tr>
+<tr><td><code>VPSDE</code></td><td><code>(beta_min=0.1, beta_max=20.0, device="cuda")</code>; <code>driftDiffusion</code>, <code>marginalProb</code>, <code>diffuse</code>, <code>computeScoreTarget</code>, <code>priorSampling</code>, <code>denoiseStep</code>, <code>denoise</code></td><td>连续时间的保方差 Score-SDE 过程。</td></tr>
+<tr><td><code>VESDE</code></td><td><code>(sigma_min=0.01, sigma_max=50.0, device="cuda")</code>，过程方法与 <code>VPSDE</code> 相同</td><td>连续时间的方差爆炸 Score-SDE 过程。</td></tr>
+<tr><td><code>PredictorCorrectorSampler</code></td><td><code>(sde, num_steps=1000, corrector_steps=1, snr=0.16, epsilon=1e-3)</code>; <code>denoiseStep</code>, <code>denoise</code></td><td>用 Euler-Maruyama 方法预测反向 SDE，可选 Langevin 校正。</td></tr>
+<tr><td><code>clean_timestep</code></td><td><code>-1</code></td><td>在调度索引 <code>0</code> 之后显式设置干净数据端点。</td></tr>
+</tbody></table></div>
+<p>离散调度可选 <code>linear</code>、<code>quadratic</code>、<code>log</code> 或 <code>cosine</code>。离散预测回调返回三元组，其中仅提供 <code>x0_pred</code>、累积的 <code>epsilon_0_to_t_pred</code> 或 <code>v_pred</code> 之一。单步噪声命名为 <code>epsilon_t_to_tp1</code>，累积噪声使用 <code>epsilon_0_to_t</code> 或 <code>epsilon_0_to_tp1</code>。Score-SDE 回调通过 <code>(noisy_samples, continuous_timesteps, **kwargs)</code> 返回得分张量。公式、示例、迁移说明及参考文献见<a href="utilities.html#diffusion">专用工具</a>。</p>
+</section>
+<section aria-labelledby="monitor" class="section"><h2 id="monitor">实验管理器软件包</h2>
+<div class="table-wrap"><table><thead><tr><th>API</th><th>作用</th></tr></thead><tbody>
+<tr><td><code>ExperimentLogger</code></td><td>为每次运行向 SQLite 写入标量、图像、元数据和生命周期状态。</td></tr>
+<tr><td><code>ExperimentManagerClient</code></td><td>尽力上报实时状态并轮询学习率变更请求。</td></tr>
+<tr><td><code>build_app(runs_root=None)</code></td><td>构建 aiohttp 应用，供嵌入或测试使用。</td></tr>
+<tr><td><code>run_server(host="127.0.0.1", start_port=9000, runs_root=None)</code></td><td>选择空闲端口并运行面板服务。</td></tr>
+<tr><td>状态常量</td><td><code>STATUS_IDLE</code>, <code>STATUS_TRAINING</code>, <code>STATUS_EVALUATING</code>, <code>STATUS_DONE</code>, <code>STATUS_ERROR</code></td></tr>
+</tbody></table></div>
+</section>
+<section aria-labelledby="training-utils" class="section"><h2 id="training-utils">训练工具</h2>
+<div class="table-wrap"><table><thead><tr><th>API</th><th>主要成员</th><th>用途</th></tr></thead><tbody>
+<tr><td><code>MovingAvg</code></td><td><code>update(value)</code>, <code>get()</code>, <code>toList()</code></td><td>固定窗口内的标量均值。</td></tr>
+<tr><td><code>MovingAvgGroup</code></td><td><code>update(values)</code>, <code>get()</code></td><td>具名移动平均值的集合。</td></tr>
+<tr><td><code>TensorBoardManager</code></td><td><code>register(tag, value_type)</code>, <code>log(global_step, **values)</code></td><td>可选的 TensorBoard 标量与图像写入器。</td></tr>
+<tr><td><code>testCudaSpeed</code></td><td><code>(model, input_shapes, output_shapes)</code></td><td>在 CUDA 上测量模型执行性能。</td></tr>
+<tr><td><code>testFlops</code></td><td><code>(model, input_shapes, print_detailed=False)</code></td><td>使用 <code>calflops</code> 统计参数量与 FLOPs。</td></tr>
+</tbody></table></div>
+</section>
+<section class="section"><h2>分布式 API</h2><p><code>Distributed</code> 包导出 <code>DistributedJimmyModel</code>、<code>DistributedJimmyDataset</code>、<code>DistributedJimmyTrainer</code> 和 <code>DistributedJimmyExperiment</code>。实验类保留 <code>model_cfg</code>、<code>dataset_cfg</code>、<code>lr_scheduler_cfg</code>、<code>constants</code>、<code>start(checkpoint=None)</code> 和 <code>test(model, test_set)</code>，新增 <code>distributed_cfg</code>。手动管理生命周期时，从 <code>Distributed.Context</code> 导入 <code>DistributedContext</code>，在创建 CUDA 对象前实例化，并在 finally 块中关闭。原有类的参数保持不变。</p><p><a href="distributed.html">分布式训练指南 →</a></p></section>
+</main>
+</div><footer class="site-footer"><span>JimmyTorch 文档</span><span><a href="index.html">返回概览</a></span></footer>
+</body></html>

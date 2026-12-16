@@ -1,3 +1,4 @@
+import { useLanguage, type Message } from "../language";
 import { useState } from "react";
 import { Sparkline } from "./Sparkline";
 import type { Sample } from "../state/telemetry";
@@ -12,9 +13,10 @@ interface Props {
 }
 
 export function LearningRateControl({ learningRate, samples, runId }: Props) {
+  const { tr } = useLanguage();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,31 +41,31 @@ export function LearningRateControl({ learningRate, samples, runId }: Props) {
   return (
     <div className="metric-card lr-panel accent-coral">
       <div>
-        <div className="metric-title">Learning Rate</div>
+        <div className="metric-title">{tr("Learning Rate")}</div>
         <div className="metric-value">
           <span className="lr-values-value">{formatLR(learningRate.applied)}</span>
-          <small>Applied</small>
+          <small>{tr("Applied")}</small>
         </div>
         <Sparkline samples={samples} metric="lr" format={formatLR} />
       </div>
       <form className="lr-form" onSubmit={submit}>
-        <div className="metric-title">Pending</div>
+        <div className="metric-title">{tr("Pending")}</div>
         <div className="metric-value lr-values-value">{formatLR(learningRate.pending)}</div>
         <div className="lr-controls">
           <input
             type="text"
-            aria-label="New learning rate"
+            aria-label={tr("New learning rate")}
             inputMode="decimal"
-            placeholder="e.g. 5e-5"
+            placeholder={tr("e.g. 5e-5")}
             value={text}
             onChange={(e) => setText(e.target.value)}
             disabled={busy}
           />
-          <button type="submit" disabled={!runId || busy || text === ""} title={runId ? undefined : "Requires a connected trainer with an execution ID"}>
-            Apply
+          <button type="submit" disabled={!runId || busy || text === ""} title={runId ? undefined : tr("Requires a connected trainer with an execution ID")}>
+            {tr("Apply")}
           </button>
         </div>
-        {error && <div className="lr-error" role="alert">{error}</div>}
+        {error && <div className="lr-error" role="alert">{tr(error)}</div>}
       </form>
     </div>
   );

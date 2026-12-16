@@ -1,3 +1,4 @@
+import { useLanguage } from "../language";
 import type { ModuleNode } from "./model-parser";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -32,12 +33,16 @@ export class ModelDiagram {
     this.options.onSelect(root);
   }
 
+  refreshLabels(): void {
+    if (this.root) this.render(this.root);
+  }
+
   private render(root: ModuleNode): void {
     const columns = this.visibleColumns(root);
     const maxRows = Math.max(...columns.map((column) => column.length));
     const width = PADDING * 2 + columns.length * COLUMN_WIDTH;
     const height = Math.max(220, PADDING * 2 + maxRows * ROW_GAP);
-    const svg = element("svg", { class: "model-canvas", viewBox: `0 0 ${width} ${height}`, width: String(width), height: String(height), role: "tree", "aria-label": "Model module hierarchy" });
+    const svg = element("svg", { class: "model-canvas", viewBox: `0 0 ${width} ${height}`, width: String(width), height: String(height), role: "tree", "aria-label": useLanguage.getState().tr("Model module hierarchy") });
     const coordinates = new Map<string, { x: number; y: number; node: ModuleNode; depth: number }>();
 
     columns.forEach((column, depth) => {
@@ -97,6 +102,8 @@ export class ModelDiagram {
     const hasChildren = node.children.length > 0;
     const isExpanded = this.expandedByDepth.get(depth) === node.id;
     const isSelected = this.selectedId === node.id;
+    const { tr, zh } = useLanguage.getState();
+    const children = zh ? `，${node.children.length} 个子模块` : `, ${node.children.length} submodules`;
     const card = element("g", {
       class: `module-card category-${moduleCategory(node.name)}${hasChildren ? " is-expandable" : ""}${isExpanded ? " is-expanded" : ""}${isSelected ? " is-selected" : ""}${isEntering ? " is-entering" : ""}`,
       transform: `translate(${x} ${y})`,
@@ -105,7 +112,7 @@ export class ModelDiagram {
       tabindex: "0",
       role: "treeitem",
       "aria-expanded": hasChildren ? String(isExpanded) : undefined,
-      "aria-label": `${node.name}${hasChildren ? `, ${node.children.length} submodules` : ""}`,
+      "aria-label": `${node.name}${hasChildren ? children : ""}`,
     }) as SVGGElement;
     card.append(element("rect", { width: String(CARD_WIDTH), height: String(CARD_HEIGHT), rx: "6" }));
     const labelClipId = `label-clip-${node.id.replaceAll(".", "-")}`;
@@ -113,7 +120,7 @@ export class ModelDiagram {
     clipPath.append(element("rect", { x: "10", y: "4", width: hasChildren ? "132" : "148", height: "56" }));
     card.append(clipPath);
 
-    const variableLabel = node.key ?? (depth === 0 ? "(root)" : "(anon)");
+    const variableLabel = node.key ?? tr(depth === 0 ? "(root)" : "(anon)");
     card.append(textElement("text", { class: "card-key", x: "12", y: "18", "clip-path": `url(#${labelClipId})` }, variableLabel));
     card.append(textElement("text", { class: "card-type", x: "12", y: "38", "clip-path": `url(#${labelClipId})` }, node.name));
     const meta = cardMeta(node);
@@ -200,6 +207,7 @@ function moduleCategory(name: string): string {
 }
 
 function cardMeta(node: ModuleNode): string {
+  if (node.children.length && useLanguage.getState().zh) return `${node.children.length} 个子模块`;
   if (node.children.length > 0) return `${node.children.length} module${node.children.length === 1 ? "" : "s"}`;
   const p = node.parameters.trim();
   if (!p) return "";

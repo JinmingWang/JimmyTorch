@@ -1,3 +1,4 @@
+import { useLanguage } from "../language";
 import { create } from "zustand";
 import { HttpError, request } from "../api/request";
 import type { RunKey } from "../state/runTree";
@@ -95,7 +96,7 @@ export function findEntry(data: Snapshot | undefined, id?: string) {
 }
 
 export async function changeQueue(change: object, revision: number) {
-  if (useQueue.getState().busy) throw new Error("Another queue change is in progress.");
+  if (useQueue.getState().busy) throw new Error(useLanguage.getState().tr("Another queue change is in progress."));
   useQueue.setState({ busy: true });
   try {
     await sync({ ...change, revision });

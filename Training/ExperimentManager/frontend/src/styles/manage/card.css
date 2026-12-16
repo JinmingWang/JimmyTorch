@@ -93,3 +93,6 @@
 .u-wrap { background: transparent !important; }
 
 /* Marker line and its "x = ..." label are drawn on the uPlot canvas via hooks.draw. */
+
+.curve-title { max-width: 100%; overflow-wrap: anywhere; }
+.curve-header-actions { flex-wrap: wrap; }

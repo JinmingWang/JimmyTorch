@@ -1,3 +1,4 @@
+import { useLanguage, type Message } from "../../language";
 import { NotesSection } from "../NotesSection";
 import { FigureComparison } from "./FigureComparison";
 import { useEffect, useMemo, useState } from "react";
@@ -17,7 +18,7 @@ function classifyTag(tag: string): "train" | "eval" | "lr" | "other" {
   return "other";
 }
 
-const SECTIONS: Array<{ key: "train" | "eval" | "lr" | "other"; label: string; id: string }> = [
+const SECTIONS: Array<{ key: "train" | "eval" | "lr" | "other"; label: Message; id: string }> = [
   { key: "train", label: "Train losses", id: "curves-train" },
   { key: "eval", label: "Eval losses", id: "curves-eval" },
   { key: "lr", label: "Learning rate", id: "curves-lr" },
@@ -25,6 +26,7 @@ const SECTIONS: Array<{ key: "train" | "eval" | "lr" | "other"; label: string; i
 ];
 
 export function CurveGrid() {
+  const { tr, zh } = useLanguage();
   const tree = useUIStore((s) => s.tree);
   const checkedKeys = useUIStore((s) => s.checkedKeys);
   const bumpRefresh = useUIStore((s) => s.bumpRefresh);
@@ -74,7 +76,7 @@ export function CurveGrid() {
   if (runKeys.length === 0) {
     return (
       <div className="curve-grid-empty">
-        Check runs in the tree to display their curves and figures here.
+        {tr("Check runs in the tree to display their curves and figures here.")}
       </div>
     );
   }
@@ -83,17 +85,19 @@ export function CurveGrid() {
     <div className="curve-grid-wrap">
       <div className="curves-toolbar">
         <div className="curves-toolbar-summary">
-          {runKeys.length} run{runKeys.length === 1 ? "" : "s"} · {scalarTags.length} scalar{scalarTags.length === 1 ? "" : "s"}
-          {figureTags.length > 0 && ` · ${figureTags.length} figure tag${figureTags.length === 1 ? "" : "s"}`}
+          {zh ? `${runKeys.length} 次运行 · ${scalarTags.length} 个标量` :
+            `${runKeys.length} run${runKeys.length === 1 ? "" : "s"} · ${scalarTags.length} scalar${scalarTags.length === 1 ? "" : "s"}`}
+          {figureTags.length > 0 && (zh ? ` · ${figureTags.length} 个图像标签` :
+            ` · ${figureTags.length} figure tag${figureTags.length === 1 ? "" : "s"}`)}
         </div>
         <button
           type="button"
           className="curve-btn"
           onClick={() => bumpRefresh()}
-          title="Refresh scalars and figures"
-          aria-label="Refresh"
+          title={tr("Refresh scalars and figures")}
+          aria-label={tr("Refresh")}
         >
-          ↻ Refresh
+          {tr("↻ Refresh")}
         </button>
       </div>
 
@@ -110,7 +114,7 @@ export function CurveGrid() {
               onClick={() => toggleSection(sec.id)}
             >
               <span className="curve-section-caret">{collapsed ? "▸" : "▾"}</span>
-              <span className="curve-section-label">{sec.label}</span>
+              <span className="curve-section-label">{tr(sec.label)}</span>
               <span className="curve-section-count">{tags.length}</span>
             </button>
             {!collapsed && (
@@ -138,20 +142,20 @@ export function CurveGrid() {
               onClick={() => toggleSection("figures")}
             >
               <span className="curve-section-caret">{collapsed ? "▸" : "▾"}</span>
-              <span className="curve-section-label">Figures</span>
+              <span className="curve-section-label">{tr("Figures")}</span>
               {figureTags.length > 0 && <span className="curve-section-count">{figureTags.length}</span>}
             </button>
             {!collapsed && (
               figureTags.length === 0 ? (
                 <div className="curve-grid-empty">
-                  No figures logged for the selected runs.
+                  {tr("No figures logged for the selected runs.")}
                 </div>
               ) : (
                 <>
                   {figureNodes.length > 1 && <div className="figure-compare">
                     <button type="button" className="curve-btn"
                       onClick={() => setComparison({ nodes: figureNodes, tags: figureTags })}>
-                      Compare figures
+                      {tr("Compare figures")}
                     </button>
                   </div>}
                   <div className="figure-grid">

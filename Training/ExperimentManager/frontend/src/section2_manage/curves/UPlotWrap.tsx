@@ -1,3 +1,4 @@
+import { useLanguage } from "../../language";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import uPlot, { type AlignedData, type Options } from "uplot";
 import "uplot/dist/uPlot.min.css";
@@ -35,6 +36,7 @@ export function UPlotWrap({
   rangeEndVal: number | null;
   setRange: (tag: string, s: number | null, e: number | null) => void;
 }) {
+  const { tr } = useLanguage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const theme = useUIStore(s => s.theme);
   const highlighted = useHighlightedRun(s => s.key);
@@ -153,7 +155,7 @@ export function UPlotWrap({
         {
           stroke: cssVar("--text-dim", "#7f8ea0"),
           grid: { stroke: cssVar("--border", "#22303d") },
-          size: 72,
+          size: 86,
           values: (_u, ticks) => ticks.map((t) => t == null ? "" : formatY(t)),
         },
       ],
@@ -331,7 +333,7 @@ export function UPlotWrap({
     <>
       <div className="curve-plot-wrap" style={{ height: size.h }}>
         <div ref={containerRef} className="curve-plot" />
-        {series.length === 0 && <div className="curve-empty">No data for the selected runs.</div>}
+        {series.length === 0 && <div className="curve-empty">{tr("No data for the selected runs.")}</div>}
       </div>
       {series.length > 0 && (
         <LegendTable
@@ -347,7 +349,7 @@ export function UPlotWrap({
           style={{ left: menu.x, top: menu.y }}
           onMouseDown={(e) => e.stopPropagation()}
         >
-          <button type="button" onClick={saveAsImage}>💾 Save as Image</button>
+          <button type="button" onClick={saveAsImage}>{tr("💾 Save as Image")}</button>
         </div>
       )}
     </>

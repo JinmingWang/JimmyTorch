@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+
+<html data-theme="dark" lang="zh-CN">
+<head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><meta content="使用 torchrun 和 JimmyTorch 配置单机或多机 DDP 训练。" name="description"/><title>分布式训练 · JimmyTorch</title><link href="../assets/images/jimmytorch-mark.svg" rel="icon" type="image/svg+xml"/><link href="../assets/css/site.css" rel="stylesheet"/><script defer="" src="../assets/js/site.js"></script></head>
+<body>
+<a class="skip-link" href="#content">跳至正文</a><header class="site-header"><div class="header-inner"><a class="brand" href="index.html"><img alt="" src="../assets/images/jimmytorch-mark.svg"/><span>JimmyTorch 文档</span></a><div class="header-actions"><a class="button" href="https://github.com/JinmingWang/JimmyTorch">GitHub</a><button aria-controls="docs-navigation" aria-expanded="false" class="nav-toggle" data-nav-toggle="" type="button">菜单</button><button aria-label="使用浅色主题" class="icon-button" data-theme-toggle="" type="button">☀</button><a class="button language-switch" data-language-switch href="../distributed.html" lang="en" hreflang="en">English</a></div></div></header>
+<div class="docs-shell"><aside class="sidebar" id="docs-navigation"><nav aria-label="文档导航"><p class="sidebar-label">快速入门</p><a href="index.html">概览</a><a href="getting-started.html">开始使用</a><p class="sidebar-label">核心流程</p><a href="datasets.html">数据集</a><a href="models.html">模型</a><a href="training.html">训练与评估</a><a href="experiment-manager.html">实验管理器</a><p class="sidebar-label">参考资料</p><a href="utilities.html">专用工具</a><a href="api.html">API 参考</a></nav></aside>
+<main class="docs-main" id="content">
+<header class="page-head"><p class="eyebrow">可选流程</p><h1>分布式训练</h1><p class="lede">固定进程组的 DDP 训练具有独立的生命周期，支持单机和多机运行。现有单 GPU 项目的类、配置和行为保持不变。</p></header>
+<section><h2>选择训练流程</h2><pre><code>Existing projects                    Distributed projects
+JimmyExperiment                      DistributedJimmyExperiment
+JimmyTrainer                         DistributedJimmyTrainer
+JimmyModel                           DistributedJimmyModel
+JimmyDataset                         DistributedJimmyDataset
+python main.py                       torchrun ... distributed_main.py</code></pre>
+<p>新类由 <code>Distributed</code> 导出。原有类不会导入或初始化新流程。切换基类后，请按下文的接口约定检查自定义训练方法和数据集迭代器。</p></section>
+<section class="section"><h2>启动</h2><pre><code># One machine, four visible GPUs
+torchrun --standalone --nproc-per-node=4 distributed_main.py
+# A reordered subset: physical identities in the dashboard remain correct
+CUDA_VISIBLE_DEVICES=3,1 torchrun --standalone --nproc-per-node=2 distributed_main.py
+# CPU smoke run or one-worker debugging
+CUDA_VISIBLE_DEVICES="" torchrun --standalone --nproc-per-node=1 distributed_main.py
+
+# Two machines, four GPUs each: execute on BOTH machines.
+# Replace NODE_RANK with 0 on the primary machine and 1 on the other.
+JIMMY_DASHBOARD_HOST=PRIMARY_HOST torchrun --nnodes=2 --nproc-per-node=4 \
+  --node-rank=NODE_RANK --master-addr=PRIMARY_HOST --master-port=29500 \
+  --max-restarts=0 distributed_main.py</code></pre>
+<p>两台机器都必须能访问 PRIMARY_HOST。请使用匹配的 PyTorch/CUDA 环境、相同的代码、相同的每机进程数，以及内容与顺序一致的数据集。CUDA 使用 NCCL，CPU 使用 Gloo。这里采用每个进程保留完整模型副本的 DDP，无模型分片。示例在每台机器下载一次 MNIST，合成数据测试无需下载。</p>
+<p>在主机上运行 <code>python -m Training.ExperimentManager --host 0.0.0.0 --port 9000</code> 启动面板。示例读取 <code>JIMMY_DASHBOARD_HOST</code>，自定义实验请设置 <code>constants["progress_host"]</code>。如果服务自动选择了其他空闲端口，请使用实际端口。参照<a href="experiment-manager.html">面板指南</a>，仅在可信网络中绑定服务。</p></section>
+<section class="section"><h2>配置</h2><pre><code>from Distributed import DistributedJimmyExperiment
+
+experiment = DistributedJimmyExperiment("My distributed run")
+experiment.model_cfg.cls = MyDistributedModel
+experiment.dataset_cfg.cls = MyDistributedDataset
+experiment.dataset_cfg.batch_size = 32  # Per GPU
+experiment.constants.update(n_epochs=20, progress_host="primary-host")
+experiment.distributed_cfg.update(
+    backend=None,                  # Automatic NCCL/CUDA or Gloo/CPU
+    timeout_seconds=1800,          # Includes time waiting for rank-0 validation
+    seed=0,
+    data_prepare_scope="none",     # none, shared, per_node
+)
+trainer = experiment.start(checkpoint=None)</code></pre>
+<p><code>model_cfg</code>、<code>dataset_cfg</code>、<code>lr_scheduler_cfg</code> 和训练常量沿用原有含义。所有 rank 的配置必须一致。<code>batch_size × world_size</code> 是全局 batch size，最后一批可能较小。框架不会自动缩放学习率。各 GPU 分别维护 BatchNorm 统计量。</p>
+<p>即使只有一个进程，实验也需要 torchrun 环境。手动管理生命周期时，先构造 <code>Distributed.Context.DistributedContext</code>，再创建数据集和模型。将模型移到 <code>context.device</code>，调用 <code>initialize()</code>，并将 <code>distributed_context=context</code> 传入新训练器。请在 finally 块中关闭上下文。训练器退出时会解除 DDP 包装，调用方负责关闭显式传入的上下文。</p></section>
+<section class="section"><h2>沿用训练方法</h2><pre><code>from Distributed import DistributedJimmyModel
+from Models.Functional import getAutoCast
+
+class MyDistributedModel(DistributedJimmyModel):
+    # Define architecture in __init__, then implement forward as usual.
+    def trainStep(self, batch):
+        with getAutoCast(batch["data"], self.mixed_precision):
+            prediction = self(batch["data"])
+            loss = self.loss_fn(prediction, batch["target"])
+        self.backwardOptimize(loss)
+        return {"Train/Main": loss.item()}, {"output": prediction.detach()}</code></pre>
+<p>无需实现 <code>computeTrainLoss</code> 钩子。训练时请通过 <code>self(...)</code> 执行前向传播。直接调用 <code>self.forward(...)</code> 或独立的内部网络会绕过 DDP。每个 batch 用可微的标量损失调用一次 <code>self.backwardOptimize(loss)</code>，返回已声明的标量均值指标和已 detach 的输出。各 rank 的前向和反向执行顺序必须一致，所有可训练参数都要参与损失计算。</p>
+<p>桥接层先执行 DDP 前向传播，再返回训练方法。调用优化方法前，所有进程会共同检查损失是否为有限值。默认方法负责 AMP、同步反向传播、裁剪前还原梯度尺度、更新优化器与清空梯度。重写 <code>backwardOptimize</code> 时，这些操作由自定义实现负责，框架不会自动添加 AMP 或梯度裁剪。当前版本不支持绕过检查、单独跳过反向传播、梯度累积或多次更新优化器。</p>
+<p><code>compile_model=True</code> 编译底层前向方法。<code>evalStep</code>、<code>testStep</code> 和图像输出均保留。独立的 <code>DistributedSampleCNN</code> 复用原有模型结构与评估钩子，提供修正后的训练方法，原版 SampleCNN 保持不变。</p></section>
+<section class="section"><h2>数据与预处理</h2><pre><code>from Distributed import DistributedJimmyDataset
+
+class MyDistributedDataset(DistributedJimmyDataset):
+    @classmethod
+    def prepareData(cls, root, **dataset_args):
+        # Optional download or preprocessing, before any split is constructed.
+        ...
+
+    def __getitem__(self, batch_idx):
+        indices = self._indices[batch_idx * self.batch_size:
+                                (batch_idx + 1) * self.batch_size]
+        return {"data": self.features[indices], "target": self.targets[indices]}</code></pre>
+<p>在构造方法中调用基类构造方法并设置全局 <code>n_samples</code>。训练器按全局 rank 划分数据，每个 epoch 使用不同且可复现的打乱顺序。<code>len(dataset)</code> 仍是全局值，<code>local_n_samples</code> 和 <code>n_batches</code> 是本地值。可直接使用继承的迭代与索引方法。自定义迭代器须使用分配的 <code>_indices</code>，遵循 <code>setEpoch</code>，并准确产出 <code>n_batches</code> 个字典形式的 batch。</p>
+<p><code>drop_last=False</code> 时，通过重复样本补齐打乱后的全局索引，使各进程长度相等。<code>drop_last=True</code> 时均匀截断并丢弃本地不完整的 batch。训练步数必须大于零。嵌套字典、列表和元组中的张量会移至选定设备，元数据保持不变。分布式预取加载器会传播生产线程的错误，并在正常退出或消费端失败时停止生产线程。</p>
+<p><code>none</code> 假设所有机器都已备好数据。<code>shared</code> 只在全局 rank 0 调用数据集的 <code>prepareData(**dataset_args)</code>，然后放行其他进程。<code>per_node</code> 在每台机器的本地 rank 0 各调用一次。参数不含 <code>cls</code> 和 <code>set_name</code>。所有进程必须看到相同的样本内容和顺序，仅凭样本数相等无法确认这一点。只有全局 rank 0 构造验证集。新版 MNIST 示例按 90% 和 10% 划分互不重叠的训练集与验证集，原始图像保存在主机内存中。</p></section>
+<section class="section"><h2>生命周期与故障处理</h2><pre><code>torchrun workers
+  → device selection + process group
+  → worker identities + data preparation
+  → model/dataset construction + initial parameter synchronization
+  → training: DDP forward → collective finite check → backward/update
+  → average metrics → smoothing → synchronized scheduler
+  → global rank 0 validation + checkpoints → broadcast results
+  → coordinated stopping → reporters/loaders/DDP cleanup</code></pre>
+<p>只有全局 rank 0 创建运行元数据、SQLite 日志、TensorBoard 写入器、图像和 best/last 检查点。其他 rank 接收运行标识与路径，无需打开这些目录。面板发送的学习率请求在更新前广播，仍只作用于优化器的第一个参数组。训练指标先求平均再平滑，各调度器接收相同的值。验证仍按 batch 求平均。</p>
+<p>当 <code>epoch % eval_interval == 0</code> 时进行验证，最后一个 epoch 或正常早停时也会验证。指标改善时保存 <code>best.pth</code>，每次评估保存 <code>last.pth</code>。文件包含未包装的普通模型权重。分布式加载器显式映射设备，要求权重键名和形状匹配。rank 0 在 DDP 同步前加载权重，其他机器无需访问该文件。此操作不会恢复优化器、调度器、随机数生成器或 epoch 状态。</p>
+<p>数据准备、初始化及主进程独有操作中的错误会传播到其他进程。损失为非有限值时，训练会在反向传播前中止。通信有超时限制，torchrun 会终止失败的任务。如果自定义方法停止参与集合通信，可能需要等待超时。默认支持固定进程组和 <code>--max-restarts=0</code>，尚未实现自动弹性恢复。</p></section>
+<section class="section"><h2>按机器监控与验证</h2><p>全局 rank 0 负责训练状态与进度。每台机器的本地 rank 0 在后台采集 NVML 检测到的所有 GPU 数据，无需集合通信。UUID 匹配会考虑 CUDA 可见性和设备顺序。面板保留空闲 GPU，并标明无法确认的分配关系和缺失读数。资源卡片按机器分组，训练进度只显示一次。仍支持旧版客户端。详见<a href="experiment-manager.html">上报数据与过期判定</a>。</p>
+<p>以下 Python 和前端测试命令需要本地测试套件，Git 仓库未包含这些文件。</p>
+<pre><code>python -m pytest tests/test_distributed.py tests/test_legacy_compatibility.py tests/test_gpu_monitoring.py
+cd Training/ExperimentManager/frontend
+npm test
+npm run build</code></pre><p>CPU 测试覆盖双进程和两个本地启动器模拟的多机环境。需要 CUDA 的测试覆盖双 GPU、AMP、梯度裁剪、编译和 SampleCNN。本地模拟无法验证真实机器之间的 NCCL 通信，请在合适的硬件上运行 CUDA 测试和多机示例后再部署。</p></section>
+</main>
+</div><footer class="site-footer"><span>JimmyTorch 文档</span><span><a href="experiment-manager.html">实验管理器 →</a></span></footer>
+</body></html>

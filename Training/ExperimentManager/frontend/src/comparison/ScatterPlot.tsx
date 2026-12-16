@@ -1,3 +1,4 @@
+import { useLanguage } from "../language";
 import { frontier, staircase, type Objectives } from "./analysis";
 import { scale } from "./plotGeometry";
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
@@ -9,6 +10,7 @@ type Props = {
   onPick: (key: string) => void; onClear: () => void;
 };
 export function ScatterPlot({ objectives, points, selected, xTitle, yTitle, onPick, onClear }: Props) {
+  const { tr, zh } = useLanguage();
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 640, height: 480 });
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
@@ -57,7 +59,7 @@ export function ScatterPlot({ objectives, points, selected, xTitle, yTitle, onPi
   const focus = dots.find((d) => d.key === selected);
   const cross = hover ? { x: hover.cx, y: hover.cy } : cursor;
   return <div className="scatter-frame" ref={box}>
-    <svg className="scatter" role="group" aria-label={`Scatter plot of ${yTitle} by ${xTitle}`}
+    <svg className="scatter" role="group" aria-label={zh ? `${yTitle} 与 ${xTitle} 的散点图` : `Scatter plot of ${yTitle} by ${xTitle}`}
       onPointerMove={(e) => setCursor(locate(e))} onPointerLeave={() => setCursor(null)}
       onClick={(e) => {
         const nearest = hits(locate(e));
@@ -106,8 +108,8 @@ export function ScatterPlot({ objectives, points, selected, xTitle, yTitle, onPi
       {hover && <strong>{hover.name}</strong>}
       <div>X <b>{Number((hover?.x ?? xs.value((cross.x - left) / width)).toPrecision(10)).toString()}</b></div>
       <div>Y <b>{Number((hover?.y ?? ys.value(1 - (cross.y - top) / height)).toPrecision(10)).toString()}</b></div>
-      {hover && boundary && <div>{boundary.corners.some((p) => p.x === hover.x && p.y === hover.y) ? "On frontier" : "Dominated"}</div>}
-      {stack.length > 1 && <small>{stack.length} runs here · click to cycle</small>}
+      {hover && boundary && <div>{boundary.corners.some((p) => p.x === hover.x && p.y === hover.y) ? tr("On frontier") : tr("Dominated")}</div>}
+      {stack.length > 1 && <small>{stack.length} {tr("runs here · click to cycle")}</small>}
     </div>}
   </div>;
 }

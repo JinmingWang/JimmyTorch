@@ -1,3 +1,4 @@
+import { useLanguage } from "../language";
 import { useEffect, useRef, useState } from "react";
 import { useLiveStore } from "../state/liveStore";
 import { refreshQueue, useQueue } from "../queue/state";
@@ -16,11 +17,12 @@ const EMPTY_PROGRESS = {
 };
 
 function CurrentTraining() {
+  const { tr } = useLanguage();
   const { snapshot, history, wsState } = useLiveStore();
   return (
-    <section className="section section-live" aria-label="Current training">
+    <section className="section section-live" aria-label={tr("Current training")}>
       <div className="training-heading">
-        <h2 className="section-heading">Current Training</h2>
+        <h2 className="section-heading">{tr("Current Training")}</h2>
         <CurrentJobActions />
       </div>
       <TrainingStatus
@@ -47,6 +49,7 @@ function CurrentTraining() {
 }
 
 export function TrainingPanels() {
+  const { tr } = useLanguage();
   const wsState = useLiveStore(s => s.wsState);
   const { data, unavailable, error } = useQueue();
   const [showQueue, setShowQueue] = useState(false);
@@ -54,9 +57,9 @@ export function TrainingPanels() {
   const available = !unavailable && !!(data || error);
   const open = available && showQueue;
   const count = data?.jobs.filter(job => job.status === "pending").length ?? 0;
-  const label = open ? "Current Training" : "Training Queue";
-  const description = open ? label : label + (error ? " · Unavailable" :
-    ` · ${count} waiting${data?.paused ? " · Launches paused" : ""}`);
+  const label = open ? tr("Current Training") : tr("Training Queue");
+  const description = open ? label : label + (error ? tr(" · Unavailable") :
+    ` · ${count} ${tr("waiting")}${data?.paused ? " · " + tr("Launches paused") : ""}`);
 
   useEffect(() => { void refreshQueue(); }, [wsState]);
 
@@ -76,7 +79,7 @@ export function TrainingPanels() {
             </svg>
             <span className="training-switch-label">{label}</span>
             {!open && <span className="training-switch-count">{error ? "!" : count}</span>}
-            {!open && data?.paused && <span className="training-switch-paused">Paused</span>}
+            {!open && data?.paused && <span className="training-switch-paused">{tr("Paused")}</span>}
           </button>
           <div className="training-page" id="training-queue" aria-hidden={!open}
             ref={el => { if (el) el.inert = !open; }}>

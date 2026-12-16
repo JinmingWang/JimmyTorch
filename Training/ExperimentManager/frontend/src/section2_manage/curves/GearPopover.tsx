@@ -1,3 +1,4 @@
+import { useLanguage } from "../../language";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useUIStore } from "../../state/uiStore";
 import { SKIP_COUNTS } from "./downsample";
@@ -67,19 +68,20 @@ function CurvePopover({ kind, title, button, children }: {
 }
 
 export function SkipPopover({ tag, count }: { tag: string; count: number }) {
+  const { tr, zh } = useLanguage();
   const setSkipInitial = useUIStore((s) => s.setSkipInitial);
   const index = SKIP_COUNTS.indexOf(count);
   const last = SKIP_COUNTS.length - 1;
   const choose = (i: number) => setSkipInitial(tag, SKIP_COUNTS[i]);
 
   return (
-    <CurvePopover kind="skip" title="Skip initial plotted points per run" button={`Skip ${count}`}>
+    <CurvePopover kind="skip" title={tr("Skip initial plotted points per run")} button={`${tr("Skip")} ${count}`}>
       <div className="skip-heading">
-        <label htmlFor={`skip-${tag}`}>Skip plotted points</label>
-        <button type="button" aria-label="Previous skip value" disabled={index === 0}
+        <label htmlFor={`skip-${tag}`}>{tr("Skip plotted points")}</label>
+        <button type="button" aria-label={tr("Previous skip value")} disabled={index === 0}
           onClick={() => choose(index - 1)}>−</button>
         <output htmlFor={`skip-${tag}`}>{count}</output>
-        <button type="button" aria-label="Next skip value" disabled={index === last}
+        <button type="button" aria-label={tr("Next skip value")} disabled={index === last}
           onClick={() => choose(index + 1)}>+</button>
       </div>
       <input
@@ -89,7 +91,7 @@ export function SkipPopover({ tag, count }: { tag: string; count: number }) {
         max={last}
         step={1}
         value={index}
-        aria-valuetext={`${count} ${count === 1 ? "point" : "points"} per run`}
+        aria-valuetext={zh ? `每次运行跳过 ${count} 个点` : `${count} ${count === 1 ? "point" : "points"} per run`}
         onChange={(e) => choose(e.currentTarget.valueAsNumber)}
       />
       <div className="skip-ticks" aria-hidden="true">
@@ -102,6 +104,7 @@ export function SkipPopover({ tag, count }: { tag: string; count: number }) {
 }
 
 export function GearPopover({ tag }: { tag: string }) {
+  const { tr } = useLanguage();
   const smoothing = useUIStore((s) => s.smoothing[tag] ?? 0);
   const setSmoothing = useUIStore((s) => s.setSmoothing);
   const xlim = useUIStore((s) => s.xlim[tag] ?? [null, null]);
@@ -112,9 +115,9 @@ export function GearPopover({ tag }: { tag: string }) {
   const setLogScale = useUIStore((s) => s.setLogScale);
 
   return (
-    <CurvePopover kind="gear" title="Curve settings" button="⚙">
+    <CurvePopover kind="gear" title={tr("Curve settings")} button="⚙">
       <div className="gear-row">
-        <label className="gear-label" htmlFor={`sm-${tag}`}>Smoothing</label>
+        <label className="gear-label" htmlFor={`sm-${tag}`}>{tr("Smoothing")}</label>
         <input
           id={`sm-${tag}`}
           type="range"
@@ -128,18 +131,18 @@ export function GearPopover({ tag }: { tag: string }) {
       </div>
 
       <RangeRow
-        label="X range"
+        label={tr("X range")}
         value={xlim}
         onChange={(a, b) => setXlim(tag, a, b)}
       />
       <RangeRow
-        label="Y range"
+        label={tr("Y range")}
         value={ylim}
         onChange={(a, b) => setYlim(tag, a, b)}
       />
 
       <div className="gear-row gear-row-toggle">
-        <label className="gear-label" htmlFor={`log-${tag}`}>Log scale (y)</label>
+        <label className="gear-label" htmlFor={`log-${tag}`}>{tr("Log scale (y)")}</label>
         <input
           id={`log-${tag}`}
           type="checkbox"
@@ -160,6 +163,7 @@ function RangeRow({
   value: [number | null, number | null];
   onChange: (min: number | null, max: number | null) => void;
 }) {
+  const { tr } = useLanguage();
   const [a, b] = value;
   const parse = (s: string): number | null => {
     const t = s.trim();
@@ -172,14 +176,14 @@ function RangeRow({
       <label className="gear-label">{label}</label>
       <input
         className="gear-num"
-        placeholder="auto"
+        placeholder={tr("auto")}
         defaultValue={a == null ? "" : String(a)}
         onBlur={(e) => onChange(parse(e.target.value), b)}
         onKeyDown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }}
       />
       <input
         className="gear-num"
-        placeholder="auto"
+        placeholder={tr("auto")}
         defaultValue={b == null ? "" : String(b)}
         onBlur={(e) => onChange(a, parse(e.target.value))}
         onKeyDown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }}

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+
+<html data-theme="dark" lang="zh-CN">
+<head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><meta content="JimmyTorch 扩散模型、轨迹、序列和 3D 工具。" name="description"/><title>专用工具 · JimmyTorch</title><link href="../assets/images/jimmytorch-mark.svg" rel="icon" type="image/svg+xml"/><link href="../assets/css/site.css" rel="stylesheet"/><script defer="" src="../assets/js/site.js"></script></head>
+<body>
+<a class="skip-link" href="#content">跳至正文</a><header class="site-header"><div class="header-inner"><a class="brand" href="index.html"><img alt="" src="../assets/images/jimmytorch-mark.svg"/><span>JimmyTorch 文档</span></a><div class="header-actions"><a class="button" href="https://github.com/JinmingWang/JimmyTorch">GitHub</a><button aria-controls="docs-navigation" aria-expanded="false" class="nav-toggle" data-nav-toggle="" type="button">菜单</button><button aria-label="使用浅色主题" class="icon-button" data-theme-toggle="" type="button">☀</button><a class="button language-switch" data-language-switch href="../utilities.html" lang="en" hreflang="en">English</a></div></div></header>
+<div class="docs-shell"><aside class="sidebar" id="docs-navigation"><nav aria-label="文档导航"><p class="sidebar-label">快速入门</p><a href="index.html">概览</a><a href="getting-started.html">开始使用</a><p class="sidebar-label">核心流程</p><a href="datasets.html">数据集</a><a href="models.html">模型</a><a href="training.html">训练与评估</a><a href="experiment-manager.html">实验管理器</a><p class="sidebar-label">参考资料</p><a aria-current="page" href="utilities.html">专用工具</a><a href="api.html">API 参考</a></nav></aside>
+<main class="docs-main" id="content">
+<header class="page-head"><p class="eyebrow">参考资料 / 专用模块</p><h1>专用工具</h1><p class="lede">JimmyTorch 提供扩散过程、地理轨迹、通用序列与 3D 几何切片工具。</p></header>
+<section aria-labelledby="diffusion"><h2 id="diffusion">扩散模型与采样器</h2>
+<p><code>DiffusionModels</code> 导出 DDPM、DDIM、DPM-Solver++、VP/VE Score-SDE 过程以及预测校正采样器。离散模型共用调度与预测转换代码，连续时间的 Score-SDE 过程使用独立的类层次结构。</p>
+<h3>DDPM 与 DDIM</h3>
+<p>DDPM 与 DDIM 支持线性、二次、对数和 Improved-DDPM 余弦调度。去噪时，两者都可接收对 <code>x0</code>、累积噪声 <code>epsilon_0_to_t</code> 或速度 <code>v</code> 的预测。</p>
+<pre><code>import torch
+from DiffusionModels import DDIM
+
+process = DDIM(
+    min_beta=1e-4,
+    max_beta=2e-3,
+    max_diffusion_step=100,
+    device="cpu",
+    scale_mode="cosine",
+    skip_step=5,
+    eta=0.0,
+)
+
+x0 = torch.randn(4, 32)
+t = torch.tensor([10, 20, 30, 40])
+epsilon_0_to_t = torch.randn_like(x0)
+xt = process.diffuse(x0, t, epsilon_0_to_t)
+velocity = process.computeVelocity(x0, epsilon_0_to_t, t)</code></pre>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>DDPM</th><th>DDIM</th></tr></thead><tbody>
+<tr><td><code>diffuseStep</code> / <code>diffuse</code></td><td>支持</td><td>支持</td></tr>
+<tr><td><code>denoiseStep</code> / <code>denoise</code></td><td>随机的相邻步反向过程</td><td>跳步过程，<code>eta=0</code> 时为确定性采样</td></tr>
+<tr><td><code>computeVelocity</code></td><td>支持</td><td>支持</td></tr>
+<tr><td><code>extractNoise</code> / <code>extractVelocity</code></td><td>—</td><td>支持</td></tr>
+<tr><td><code>combineNoise</code></td><td>支持</td><td>—</td></tr>
+</tbody></table></div>
+<p>噪声名称反映其依赖范围。<code>epsilon_t_to_tp1</code> 表示单次转移的噪声，<code>epsilon_0_to_t</code> 表示当前层级的累积噪声，<code>epsilon_0_to_tp1</code> 表示两者组合后的累积结果。区分这些量很重要，因为前向过程使单步噪声与累积噪声之间存在依赖关系。</p>
+<p>传给 <code>denoise</code> 的可调用对象接收 <code>(x_t, t, **kwargs)</code>，必须返回三元组 <code>(x0_pred, epsilon_0_to_t_pred, v_pred)</code>，其中恰好一个预测值非 <code>None</code>。为兼容旧版，仍接受步骤关键字 <code>epsilon_pred</code>。采样噪声的方法可通过仅限关键字的 PyTorch <code>generator</code> 参数复现实验。</p>
+<pre><code>forward: clean -- beta[0] --&gt; 0 -- beta[1] --&gt; ... --&gt; T-1
+reverse: T-1 --&gt; ... --&gt; 1 --&gt; 0 --&gt; clean_timestep (-1)</code></pre>
+<div class="callout warning"><strong>时间步端点已调整。</strong>索引 <code>0</code> 表示第一个含噪状态。最后一次转移为 <code>0 → clean_timestep</code>，其中 <code>clean_timestep == -1</code>。直接使用 <code>t_prev=0</code> 调用会收到弃用警告，因为旧版将零视为干净数据。</div>
+<p>主要参考文献包括 <a href="https://arxiv.org/abs/2006.11239">DDPM</a>、<a href="https://arxiv.org/abs/2010.02502">DDIM</a> 和 <a href="https://arxiv.org/abs/2102.09672">Improved-DDPM 余弦调度</a>。</p>
+<h3>DPM-Solver++</h3>
+<p><code>DPMSolverPP</code> 与 DDPM/DDIM 共用离散调度和三元组预测回调。一阶更新等价于确定性 DDIM。二阶采样复用前一次 <code>x0</code> 预测作为多步历史，因此每个选定的噪声层级仍只需调用一次模型。</p>
+<p>给定半对数信噪比 <code>lambda = log(alpha) - log(sigma)</code> 和 <code>h = lambda_previous - lambda_current</code>，一阶数据预测更新为 <code>x_previous = (sigma_previous / sigma_current) * x_current - alpha_previous * expm1(-h) * x0_pred</code>。二阶更新根据当前与前一次数据预测之差加入多步校正项。</p>
+<pre><code>from DiffusionModels import DPMSolverPP
+
+solver = DPMSolverPP(
+    max_diffusion_step=1000,
+    num_inference_steps=20,
+    solver_order=2,
+    device="cpu",
+)
+
+def predict(x_t, batch_timesteps):
+    epsilon_0_to_t_pred = model(x_t, batch_timesteps)
+    return None, epsilon_0_to_t_pred, None
+
+# Generated schedule, e.g. 999 -&gt; ... -&gt; 0 -&gt; clean_timestep (-1)
+x0 = solver.denoise(initial_noise, predict)
+
+# An explicit schedule is also accepted and must start at T-1 and end at 0.
+x0 = solver.denoise(initial_noise, predict, timesteps=[999, 749, 499, 249, 0])</code></pre>
+<p>无状态方法 <code>denoiseStep</code> 采用一阶更新，因为二阶多步更新需要上一次模型预测。最后的 <code>0 → clean_timestep</code> 转移直接返回当前数据预测，避开干净端点处无穷大的对数信噪比。参见 <a href="https://arxiv.org/abs/2211.01095">DPM-Solver++</a>。</p>
+<h3>Score-SDE</h3>
+<p><code>VPSDE</code> 和 <code>VESDE</code> 对 <code>[0, 1]</code> 内的连续时间建模，提供解析形式的漂移项、扩散项和边缘分布，以及扰动采样、得分目标、终端先验采样与便捷去噪方法。对 <code>x_t = mean(t) + std(t) * epsilon_0_to_t</code>，<code>computeScoreTarget</code> 返回 <code>-epsilon_0_to_t / std(t)</code>。</p>
+<p>VP 使用 <code>beta(t) = beta_min + t * (beta_max - beta_min)</code>、漂移项 <code>-0.5 * beta(t) * x</code> 和扩散项 <code>sqrt(beta(t))</code>。VE 的漂移为零，使用 <code>sigma(t) = sigma_min * (sigma_max / sigma_min)^t</code> 和扩散项 <code>sigma(t) * sqrt(2 * log(sigma_max / sigma_min))</code>。</p>
+<pre><code>from DiffusionModels import PredictorCorrectorSampler, VPSDE
+
+sde = VPSDE(beta_min=0.1, beta_max=20.0, device="cpu")
+epsilon_0_to_t = torch.randn_like(x0)
+continuous_timesteps = torch.rand(x0.shape[0]) * 0.999 + 0.001
+x_t = sde.diffuse(x0, continuous_timesteps, epsilon_0_to_t)
+score_target = sde.computeScoreTarget(epsilon_0_to_t, continuous_timesteps)
+
+sampler = PredictorCorrectorSampler(
+    sde,
+    num_steps=1000,
+    corrector_steps=1,  # use 0 for predictor-only sampling
+    snr=0.16,
+    epsilon=1e-3,
+)
+
+def score_func(noisy_samples, continuous_timesteps):
+    return score_model(noisy_samples, continuous_timesteps)
+
+initial_noise = sde.priorSampling((4, 32))
+x0 = sampler.denoise(initial_noise, score_func)</code></pre>
+<pre><code>forward perturbation: 0 (data) ------------------------------&gt; 1 (prior)
+reverse integration:  1 -- Euler/Langevin steps --&gt; epsilon &gt; 0</code></pre>
+<p>正的终止时间 <code>epsilon</code> 可避开零点处的得分奇异性。它是时间截断标量，扰动噪声张量仍使用明确标明范围的名称 <code>epsilon_0_to_t</code>。得分回调总是接收形状与 batch 对应的连续时间步张量。所有内部随机采样都接受仅限关键字的 PyTorch <code>generator</code> 参数以便复现。参见 <a href="https://arxiv.org/abs/2011.13456">Score-Based Generative Modeling through SDEs</a>。</p>
+</section>
+<section aria-labelledby="trajectories" class="section"><h2 id="trajectories">轨迹工具</h2>
+<p>轨迹工具处理单个 <code>(L, 2)</code> 张量，部分函数还支持批量的 <code>(B, L, 2)</code> 张量。地理距离函数中的两个坐标分别为经度和纬度。</p>
+<div class="table-wrap"><table><thead><tr><th>类别</th><th>函数</th><th>用途</th></tr></thead><tbody>
+<tr><td>坐标</td><td><code>getLng</code>, <code>getLat</code>, <code>computeDistance</code></td><td>提取各坐标轴并累加坐标空间内的点对距离。</td></tr>
+<tr><td>长度</td><td><code>cropPadTraj</code>, <code>interpTraj</code></td><td>裁剪或填充单条轨迹，对单条或批量轨迹插值。</td></tr>
+<tr><td>变换</td><td><code>flipTrajWestEast</code>, <code>flipTrajNorthSouth</code>, <code>centerTraj</code>, <code>zScoreTraj</code>, <code>minMaxTraj</code>, <code>rotateTraj</code></td><td>几何增强与归一化。</td></tr>
+<tr><td>评估</td><td><code>geometricDistance</code>, <code>computeJSD</code></td><td>以米为单位的 Haversine 距离和分布间的 Jensen–Shannon 散度。</td></tr>
+<tr><td>绘图</td><td><code>plotTraj</code></td><td>在 matplotlib 坐标轴上绘制一条或多条轨迹。</td></tr>
+</tbody></table></div>
+<div class="callout warning"><strong>请区分坐标距离与地理距离。</strong><code>computeDistance</code> 以张量坐标的单位累加各线段的欧氏长度。若需以米为单位计算经纬度距离，请使用 <code>geometricDistance</code>。</div>
+</section>
+<section aria-labelledby="sequences" class="section"><h2 id="sequences">通用序列</h2>
+<p><code>cropPadSequence(seq, target_len, pad_value=0.0)</code> 沿第一维裁剪或填充，保留其他特征维度。与 <code>cropPadTraj</code> 相比，它还能处理双坐标轨迹以外的序列。</p>
+</section>
+<section aria-labelledby="geometry" class="section"><h2 id="geometry">3D 网格与切片流程</h2>
+<p>使用 <code>Datasets.ThreeDUtils</code> 中的工具可按以下步骤预处理几何数据。</p>
+<div class="feature-grid three">
+<article class="feature-card"><span class="number">01</span><h3>加载与归一化</h3><p>使用 <code>loadSTL</code>、<code>loadOFF</code>、<code>loadOBJ</code> 或仅支持 ASCII 的 <code>loadPLY</code> 加载，再调用 <code>normalizeMesh</code>。</p></article>
+<article class="feature-card"><span class="number">02</span><h3>切片与投影</h3><p><code>meshSlicing</code> 或 <code>meshSlicing_vectorized</code> 计算三角网格与平面的交线，再用投影工具映射到二维空间。</p></article>
+<article class="feature-card"><span class="number">03</span><h3>栅格化与查看</h3><p><code>computeSDFImages</code> 生成有符号距离网格，<code>build_figure</code> 创建交互式 Plotly 视图。</p></article>
+</div>
+<pre><code>import torch
+from Datasets.ThreeDUtils import (
+    loadOBJ, normalizeMesh, meshSlicing,
+    buildPlaneBasis, projectPointsTo2D,
+)
+
+triangles = loadOBJ("model.obj")
+normalized, center, scale = normalizeMesh(triangles)
+plane_axis = (0.0, 0.0, 1.0)
+triangle_ids, slice_points, plane_centers, segments = meshSlicing(
+    normalized,
+    plane_interval=0.05,
+    plane_axis=plane_axis,
+)
+basis = buildPlaneBasis(torch.tensor(plane_axis, device=normalized.device))</code></pre>
+<ul>
+<li>网格加载器在所选设备上返回形状为 <code>(faces, 3, 3)</code> 的 float32 三角形顶点张量。</li>
+<li>OFF/OBJ 多边形面采用扇形三角剖分。PLY 仅支持 ASCII 格式。</li>
+<li><code>computeSDFImages</code> 接收填充后的二维线段张量和明确的有效数量，结果始终返回到 CPU。</li>
+<li>SDF 栅格化器对切片和像素行分块处理，以限制加速器内存占用。</li>
+</ul>
+</section>
+<section aria-labelledby="optional" class="section"><h2 id="optional">可选依赖</h2><p><code>loadSTL</code> 在读取 STL 文件时才导入 <code>numpy-stl</code>。读取 OBJ、OFF 和 ASCII PLY、网格切片与投影均可独立使用。制作交互式 3D 图形请安装 <code>plotly</code>，计算 FLOPs 请安装 <code>calflops</code>。训练依赖和其他集成见<a href="getting-started.html#requirements">安装指南</a>。</p></section>
+</main>
+</div><footer class="site-footer"><span>JimmyTorch 文档</span><span><a href="api.html">下一页：API 参考 →</a></span></footer>
+</body></html>

@@ -1,3 +1,5 @@
+import { LanguageToggle } from "../components/LanguageToggle";
+import { useLanguage } from "../language";
 import { TrainingPanels } from "./TrainingPanels";
 import { usePollRuns } from "../state/runData";
 import { attempt } from "../state/saves";
@@ -12,7 +14,11 @@ import { SummaryPanel } from "../section2_manage/summary/SummaryPanel";
 import { ThemeToggle } from "../components/ThemeToggle";
 
 export function Dashboard({ comparison = false }: { comparison?: boolean }) {
+  const { tr } = useLanguage();
   usePollRuns();
+  useEffect(() => {
+    document.title = "JimmyTorch · " + (comparison ? tr("Model comparison") : tr("Experiment Manager"));
+  }, [comparison, tr]);
   const runTag = useLiveStore(s => {
     const run = s.snapshot?.run;
     return run && [run.dataset ?? "?", run.model ?? "?", run.run_name ?? "?"].join(" / ");
@@ -47,7 +53,7 @@ export function Dashboard({ comparison = false }: { comparison?: boolean }) {
           <img className="brand-mark" src="/jimmytorch-mark.svg" alt="" aria-hidden="true" />
           <div>
             <div className="brand-eyebrow">JimmyTorch</div>
-            <div className="brand-title">{comparison ? "Model comparison" : "Experiment Manager"}</div>
+            <div className="brand-title">{comparison ? tr("Model comparison") : tr("Experiment Manager")}</div>
           </div>
         </div>
         <div className="app-header-right">
@@ -58,25 +64,26 @@ export function Dashboard({ comparison = false }: { comparison?: boolean }) {
               <rect x="8" y="2" width="4" height="16" rx="1" />
               <rect x="14" y="6" width="4" height="12" rx="1" />
             </svg>}
-            {comparison ? "← Dashboard" : "Compare models →"}
+            {comparison ? tr("← Dashboard") : tr("Compare models →")}
           </Link>
           <ThemeToggle />
+          <LanguageToggle />
         </div>
       </header>
 
       {!comparison && <TrainingPanels />}
       <section className="section section-manage">
-        {!comparison && <h2 className="section-heading">Experiment Management</h2>}
+        {!comparison && <h2 className="section-heading">{tr("Experiment Management")}</h2>}
         <div className={`manage-layout${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
           <aside className={`manage-sidebar${sidebarCollapsed ? " is-collapsed" : ""}`}>
             <button
               type="button"
               className="manage-pane-toggle"
               onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-              title={sidebarCollapsed ? "Expand run panels" : "Collapse run panels"}
-              aria-label={sidebarCollapsed ? "Expand run panels" : "Collapse run panels"}
+              title={sidebarCollapsed ? tr("Expand run panels") : tr("Collapse run panels")}
+              aria-label={sidebarCollapsed ? tr("Expand run panels") : tr("Collapse run panels")}
             >
-              <span className="manage-pane-toggle-label">Run tree &amp; summary</span>
+              <span className="manage-pane-toggle-label">{tr("Run tree & summary")}</span>
               <span className="manage-pane-toggle-icon" aria-hidden="true">{sidebarCollapsed ? "›" : "‹"}</span>
             </button>
             {!sidebarCollapsed && (

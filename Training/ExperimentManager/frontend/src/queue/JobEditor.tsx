@@ -1,3 +1,4 @@
+import { useLanguage } from "../language";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { changeQueue, findEntry, jobTitle, useQueue, type Entry, type Field, type Job, type Template } from "./state";
 import { request } from "../api/request";
@@ -7,6 +8,7 @@ import { ExperimentForm } from "./ExperimentForm";
 export function Dialog({ title, project, controls, close, children }: {
   title: string; project?: string; controls?: ReactNode; close(): void; children: ReactNode;
 }) {
+  const { tr } = useLanguage();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
@@ -18,35 +20,37 @@ export function Dialog({ title, project, controls, close, children }: {
       <h3>{title}</h3>
       {controls}
       {project && <span className="queue-project" title={project}>{project}</span>}
-      <button type="button" aria-label="Close" onClick={close}>×</button>
+      <button type="button" aria-label={tr("Close")} onClick={close}>×</button>
     </div>
     {children}
   </dialog>;
 }
 
 export function LogViewer({ job, close }: { job: Job; close(): void }) {
-  const [text, setText] = useState("Loading…");
+  const { tr } = useLanguage();
+  const [text, setText] = useState(tr("Loading…"));
   const [tick, setTick] = useState(0);
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => {
     let cancelled = false;
     request("/api/queue/" + job.id + "/log").then(r => r.text())
-      .then(t => { if (!cancelled) setText(t || "No output yet."); })
+      .then(t => { if (!cancelled) setText(t || tr("No output yet.")); })
       .catch(e => { if (!cancelled) setText(String(e)); });
     return () => { cancelled = true; };
   }, [job.id, tick]);
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [text]);
-  return <Dialog title={"Terminal Log · " + jobTitle(job)} close={close}>
+  return <Dialog title={tr("Terminal Log · ") + jobTitle(job)} close={close}>
     {job.error && <p role="alert">{job.error}</p>}
     <pre ref={log}>{text}</pre>
     <div className="queue-footer"><small>{job.log_path}</small>
-      <button onClick={() => setTick(t => t + 1)}>Refresh</button></div>
+      <button onClick={() => setTick(t => t + 1)}>{tr("Refresh")}</button></div>
   </Dialog>;
 }
 
 export type Editor = { action: "add" | "duplicate" | "update" | "template"; job?: Job; template?: Template };
 
 export function JobEditor({ editor, close }: { editor: Editor; close(): void }) {
+  const { tr } = useLanguage();
   const { data, busy } = useQueue();
   const { job, action, template } = editor;
   const editing = action === "template";
@@ -74,7 +78,7 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
     setDraft({}); setError("");
   }
   const projects = new Set(data?.entries.map(e => e.cwd));
-  const title = { template: template ? "Edit template" : "New template", add: "Add training", duplicate: "Duplicate training", update: "Edit training" }[action];
+  const title = { template: template ? tr("Edit template") : tr("New template"), add: tr("Add training"), duplicate: tr("Duplicate training"), update: tr("Edit training") }[action];
   const latest = data?.jobs.find(j => j.id === job?.id);
   const stale = (action === "update" && latest?.status !== "pending") ||
     (latest && job && JSON.stringify(latest.kwargs) !== JSON.stringify(job.kwargs));
@@ -105,47 +109,47 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
     return <label className={"queue-field" + (f.name === "comments" ? " wide" : "")} key={f.name}>
       <span>{f.name}{props.required && <b> *</b>}</span>
       {f.kind === "bool" ? <select {...props} onChange={e => set(e.target.value)}>
-        {(f.nullable || f.required) && <option value="">{f.nullable ? "Default" : "Choose…"}</option>}
+        {(f.nullable || f.required) && <option value="">{f.nullable ? tr("Default") : tr("Choose…")}</option>}
         <option value="true">True</option><option value="false">False</option>
       </select> : f.name === "comments" ?
         <textarea {...props} rows={2} onChange={e => set(e.target.value)} /> :
         <input {...props} type={number ? "number" : "text"} step={f.kind === "int" ? 1 : "any"}
-          placeholder={f.nullable ? "Optional" : ""} onChange={e => set(e.target.value)} />}
+          placeholder={f.nullable ? tr("Optional") : ""} onChange={e => set(e.target.value)} />}
     </label>;
   }
 
   const controls = <>
     {!job && original && !!data?.entries.length &&
-    <div className="queue-mode" role="group" aria-label="Training entry">
+    <div className="queue-mode" role="group" aria-label={tr("Training entry")}>
       <button type="button" aria-pressed={!useFunction} onClick={() => { if (useFunction) loadTemplate(""); }}>
-        Experiment
+        {tr("Experiment")}
       </button>
       <button type="button" aria-pressed={useFunction} onClick={() => { if (!useFunction) { loadTemplate(""); setUseFunction(true); } }}>
         train()
       </button>
     </div>}
     {action === "add" && !saving && !!data?.templates?.length &&
-      <select aria-label="Training template" className="template-picker" value={source?.name ?? ""}
+      <select aria-label={tr("Training template")} className="template-picker" value={source?.name ?? ""}
         onChange={e => loadTemplate(e.target.value)}>
-        <option value="">No template</option>
+        <option value="">{tr("No template")}</option>
         {data.templates.map(t => <option key={t.name} disabled={!!t.error} value={t.name}>{t.name}</option>)}
       </select>}
-    {saving && <label className="template-name">Template Name
-      <input required maxLength={100} autoFocus placeholder="Name this template" aria-label="Template Name"
+    {saving && <label className="template-name">{tr("Template Name")}
+      <input required maxLength={100} autoFocus placeholder={tr("Name this template")} aria-label={tr("Template Name")}
         value={name} onChange={e => setName(e.target.value)} /></label>}
   </>;
 
   const footer = <>
-    {changed && <p role="alert">Settings or templates changed. Reopen the form to refresh.</p>}
-    {stale && <p role="alert">This job changed or started. Close this form and review the latest job before editing.</p>}
+    {changed && <p role="alert">{tr("Settings or templates changed. Reopen the form to refresh.")}</p>}
+    {stale && <p role="alert">{tr("This job changed or started. Close this form and review the latest job before editing.")}</p>}
     {error && <p role="alert">{error}</p>}
-    <div className="queue-footer"><small>{saving ? "Saves settings only · Run name and comments optional" : action === "update" ? "Keeps its current position" :
-      data?.paused ? "Queue is paused" : "Starts automatically when available"}</small>
+    <div className="queue-footer"><small>{saving ? tr("Saves settings only · Run name and comments optional") : action === "update" ? tr("Keeps its current position") :
+      data?.paused ? tr("Queue is paused") : tr("Starts automatically when available")}</small>
       {!editing && canSave && <button type="button" onClick={() => { setSaving(!saving); setError(""); }}>
-        {saving ? "Back to training" : "Save as template"}
+        {saving ? tr("Back to training") : tr("Save as template")}
       </button>}
       <button type="submit" className="q-primary" disabled={busy || stale || changed || (saving && (!name.trim() || !canSave))}>
-        {saving ? "Save template" : action === "update" ? "Save changes" : "Add to queue"}
+        {saving ? tr("Save template") : action === "update" ? tr("Save changes") : tr("Add to queue")}
       </button>
     </div>
   </>;
@@ -153,14 +157,14 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
   return <Dialog title={title} project={(experiment ?? entry)?.cwd} controls={controls} close={close}>
     {experiment ? <ExperimentForm key={source?.name} entry={experiment} initial={initial} template={saving} submit={values => save(experiment, values)}
       onError={setError}>{footer}</ExperimentForm> : !entry ? <div className="queue-empty">
-      {entryId ? <div role="alert">{error || "Training function changed. Reopen the form to refresh."}</div> : <>
-        Define a top-level <code>train</code> in a Python file in the project root, then reopen Add training.
+      {entryId ? <div role="alert">{error || tr("Training function changed. Reopen the form to refresh.")}</div> : <>
+        {tr("Define a top-level")} <code>train</code> {tr("in a Python file in the project root, then reopen Add training.")}
         <pre>{"def train(run_name: str, *, comments: str, epochs=10):\n    ..."}</pre>
-        <small>Other entry points can use TrainingQueue().register(train) in Python.</small>
+        <small>{tr("Other entry points can use TrainingQueue().register(train) in Python.")}</small>
       </>}
     </div> : <form onSubmit={e => { e.preventDefault(); void save(entry); }}>
       <div className="queue-fields">
-        <label className="queue-field">Training function
+        <label className="queue-field">{tr("Training function")}
           {job ? <input readOnly value={job.function} title={job.function} /> :
             <select value={entry.id} disabled={busy} title={entry.module + "." + entry.function} onChange={e => {
               setEntry(e.target.value); setSource(undefined); setDraft({}); setError("");
@@ -172,7 +176,7 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
         </label>
         {entry.fields.filter(primary).sort((a, b) => rank(a) - rank(b)).map(input)}
       </div>
-      {!!more.length && <details key={entry.id}><summary>Optional parameters ({more.length})</summary>
+      {!!more.length && <details key={entry.id}><summary>{tr("Optional parameters (")}{more.length})</summary>
         <div className="queue-fields">{more.map(input)}</div>
       </details>}
       {footer}

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+
+<html data-theme="dark" lang="zh-CN">
+<head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><meta content="使用 JimmyExperiment 和 JimmyTrainer 配置训练、评估、检查点与实验记录。" name="description"/><title>训练与评估 · JimmyTorch</title><link href="../assets/images/jimmytorch-mark.svg" rel="icon" type="image/svg+xml"/><link href="../assets/css/site.css" rel="stylesheet"/><script defer="" src="../assets/js/site.js"></script></head>
+<body>
+<a class="skip-link" href="#content">跳至正文</a><header class="site-header"><div class="header-inner"><a class="brand" href="index.html"><img alt="" src="../assets/images/jimmytorch-mark.svg"/><span>JimmyTorch 文档</span></a><div class="header-actions"><a class="button" href="https://github.com/JinmingWang/JimmyTorch">GitHub</a><button aria-controls="docs-navigation" aria-expanded="false" class="nav-toggle" data-nav-toggle="" type="button">菜单</button><button aria-label="使用浅色主题" class="icon-button" data-theme-toggle="" type="button">☀</button><a class="button language-switch" data-language-switch href="../training.html" lang="en" hreflang="en">English</a></div></div></header>
+<div class="docs-shell"><aside class="sidebar" id="docs-navigation"><nav aria-label="文档导航"><p class="sidebar-label">快速入门</p><a href="index.html">概览</a><a href="getting-started.html">开始使用</a><p class="sidebar-label">核心流程</p><a href="datasets.html">数据集</a><a href="models.html">模型</a><a aria-current="page" href="training.html">训练与评估</a><a href="experiment-manager.html">实验管理器</a><p class="sidebar-label">参考资料</p><a href="utilities.html">专用工具</a><a href="api.html">API 参考</a></nav></aside>
+<main class="docs-main" id="content">
+<header class="page-head"><p class="eyebrow">核心流程 / 实验编排</p><h1>训练与评估</h1><p class="lede"><code>JimmyExperiment</code> 组装数据集、模型、优化器、调度器、训练器与运行记录。<code>JimmyTrainer</code> 执行 batch 循环和检查点保存策略。</p></header>
+<section aria-labelledby="configure"><h2 id="configure">配置实验</h2>
+<p>在 JimmyTorch 根目录直接运行内置 SampleCNN 实验，或<a href="#queue">提交到队列</a>。直接调用会等待训练结束并返回训练器。</p>
+<pre><code>import torch
+from JimmyExperiment import JimmyExperiment
+
+experiment = JimmyExperiment(comments="Measure the effect of AdamW.", dir_name="adamw_trial")
+experiment.optimizer_cfg.cls = torch.optim.AdamW
+experiment.optimizer_cfg.add(lr=2e-4, weight_decay=0.01)
+experiment.model_cfg.clip_grad = 1.0
+experiment.train_set_cfg.batch_size = 32
+experiment.eval_set_cfg.batch_size = 128
+experiment.test_set_cfg.batch_size = 128
+experiment.constants.update(n_epochs=10, eval_interval=3)
+trainer = experiment.start()</code></pre>
+<p><code>DynamicConfig</code> 保存目标类和公开属性。<code>build()</code> 将这些属性作为关键字参数传给当前的 <code>cls</code>。通过 <code>add(**kwargs)</code> 或直接给属性赋值来更新设置，用 <code>remove(key)</code> 删除单项。</p>
+</section>
+<section aria-labelledby="lifecycle" class="section"><h2 id="lifecycle"><code>start()</code> 的执行流程</h2>
+<div class="feature-grid three">
+<article class="feature-card"><span class="number">01</span><h3>构建</h3><p>分别构建 <code>train_set_cfg</code> 和 <code>eval_set_cfg</code>。测试配置会记录下来供后续使用。</p></article>
+<article class="feature-card"><span class="number">02</span><h3>初始化</h3><p>将模型移动到 <code>DEVICE</code>，按需加载检查点，初始化优化器，然后构建调度器。</p></article>
+<article class="feature-card"><span class="number">03</span><h3>记录与训练</h3><p>记录设置、启动训练器，并尝试用一个验证样本分析前向运算量。分析错误会写入运行记录。</p></article>
+</div>
+</section>
+<section aria-labelledby="queue" class="section"><h2 id="queue">训练队列</h2>
+<p>常规设置使用<a href="#experiment-editor">实验</a>，重复使用的配置保存为<a href="#templates">模板</a>，自定义 Python 步骤使用 <a href="#train-entry">train()</a>。三者共用同一个本地队列，提交后立即返回任务 ID。工作进程每次只处理一个任务，每个任务使用新的解释器。提交脚本或面板退出后，工作进程仍可继续。</p>
+<h3 id="experiment-editor">直接配置实验</h3>
+<pre><code>from Training import TrainingQueue
+
+queue = TrainingQueue()
+job = queue.add_experiment(
+    dir_name="adamw_trial_2",
+    comments="Compare AdamW with the default Adam optimizer.",
+    optimizer_cfg={"cls": "torch.optim.AdamW", "lr": 2e-4, "weight_decay": 0.01},
+    model_cfg={"clip_grad": 1.0},
+    train_set_cfg={"batch_size": 32},
+    eval_set_cfg={"batch_size": 128},
+    test_set_cfg={"batch_size": 128},
+    constants={"n_epochs": 10, "eval_interval": 3},
+)</code></pre>
+<p>只需提供要修改的字段。内置示例默认选用 SampleCNN 模型，各数据集默认使用对应的 MNIST 划分。每次提交请使用新的 <code>dir_name</code>。<a href="experiment-manager.html#queue">监控面板</a>使用相同的设置。</p>
+<p>从项目根目录启动实验管理器，打开<strong>训练队列 → 添加训练 → 实验</strong>。输入新目录名与备注，选择类并调整参数。队列会保存这些设置，轮到该任务时在新进程中调用项目的 <code>start()</code>。</p>
+<h4>让编辑器识别你的项目</h4>
+<p>编辑器先查找包含 <code>Experiment</code> 的 <code>TrainEvalTest/Experiment.py</code> 或 <code>Experiment.py</code>，再查找包含 <code>JimmyExperiment</code> 的 <code>JimmyExperiment.py</code>。构造方法接受 <code>comments</code> 和 <code>dir_name</code>。请在 <code>__init__</code> 中通过显式的 <code>DynamicConfig</code> 赋值和 <code>self.constants</code> 字典定义配置。</p>
+<pre><code># Inside Experiment.__init__
+self.optimizer_cfg = DynamicConfig(torch.optim.AdamW, lr=4e-4, amsgrad=True)
+self.model_cfg = DynamicConfig(MyModel, mixed_precision=False)
+self.train_set_cfg = DynamicConfig(MyDataset, set_name="train", batch_size=64, shuffle=True)
+self.eval_set_cfg = DynamicConfig(MyDataset, set_name="eval", batch_size=64, shuffle=False)
+self.test_set_cfg = DynamicConfig(MyDataset, set_name="test", batch_size=64, shuffle=False)
+self.constants = {"n_epochs": 50, "eval_interval": 5}
+
+# Optional project override
+self.optimizer_cfg.add(weight_decay=0.02)
+
+# Inside Experiment.start(), before building the model
+self.model_cfg.optimizer_cls = self.optimizer_cfg.cls
+self.model_cfg.optimizer_args = self.optimizer_cfg.arguments()</code></pre>
+<p>使用 <code>arguments()</code> 传递所有已配置的优化器参数，包括后续新增的参数。模型在创建优化器时会传入自身参数。内置的 <code>JimmyExperiment</code> 仍接受原有的共享 <code>dataset_cfg</code> 和 <code>model_cfg</code> 上的优化器设置。新项目建议全程使用独立配置，避免与旧配置混用。</p>
+<ul>
+<li>类列表包括已安装的 PyTorch 优化器、<code>Models/</code> 下继承自 <code>JimmyModel</code> 的项目类及 <code>Datasets/</code> 下继承自 <code>JimmyDataset</code> 的项目类。请确保模块路径可导入，并显式声明构造参数。</li>
+<li>表单先填入构造方法的默认值，再应用项目中以字面量指定的设置，最后应用任务保存的修改。切换类会重新生成字段。元组和列表用 JSON 数组填写，例如用 <code>[0.9, 0.999]</code> 表示 <code>betas</code>。</li>
+<li>表单通过解析 Python 语法读取设置，无需导入项目文件。计算生成的设置、对象、可调用对象及自定义初始化可能需要 Python 实现。这些情况以及自定义调度、预处理和训练后测试可使用 <strong>train()</strong>。内置训练流程保存测试配置，训练期间不评估测试集。</li>
+</ul>
+<h3 id="templates">复用模板</h3>
+<p>仓库提供了 <code>SampleCNN</code> 实验模板，与 <code>main.train()</code> 一样训练 10 个 epoch，并使用相同的早停阈值。模板将覆盖项保存在项目根目录的 <code>TrainingTemplates.json</code> 中。请将该文件与代码快照一起保存。</p>
+<pre><code>from Training import TrainingQueue
+
+queue = TrainingQueue()
+job = queue.add_experiment(
+    "SampleCNN", dir_name="higher_lr",
+    comments="Double the default learning rate.",
+    optimizer_cfg={"lr": 2e-5},
+)</code></pre>
+<p>在<strong>训练队列 → 模板</strong>中选择<strong>使用</strong>可检查草稿，选择<strong>新建模板</strong>可保存具名配置。运行名称与备注可以在提交时再填。保存、重命名或删除模板不会改变已排队的任务。编辑器也可以为已发现的函数保存模板。在 Python 中，可将实验模板名传给 <code>add_experiment</code>，或将可调用对象传给 <code>add</code>。</p>
+<p>每个任务都保存解析后的参数。等待期间，<code>queue.update(job, optimizer_cfg={"weight_decay": 0.02})</code> 会保留当前学习率。更换优化器类会丢弃原参数，载入新类的默认值。模型和各个数据集也遵循相同规则。</p>
+<h3 id="train-entry">编写可自动发现的 train 函数</h3>
+<p>在项目根目录保存一个文件，例如 <code>baseline.py</code>。在该目录启动实验管理器，选择<strong>添加训练 → train() → baseline.train</strong>。内置的 <code>main.py</code> 遵循相同约定。</p>
+<pre><code>from JimmyExperiment import JimmyExperiment
+
+EPOCHS = 10
+
+def train(run_name: str, *, comments: str, n_epochs: int = EPOCHS,
+          lr: float = 1e-5, batch_size: int = 64):
+    experiment = JimmyExperiment(comments=comments, dir_name=run_name)
+    experiment.optimizer_cfg.lr = lr
+    experiment.train_set_cfg.batch_size = batch_size
+    experiment.constants.update(n_epochs=n_epochs, early_stop_lr=1e-6)
+    return experiment.start()
+
+if __name__ == "__main__":
+    train(run_name="baseline", comments="Measure initial MNIST validation loss.")</code></pre>
+<ul>
+<li>在模块顶层定义一个普通同步函数 <code>def train(...)</code>，避免使用装饰器和 <code>yield</code>。将直接启动训练的代码放在 main 入口判断内，防止导入文件时重复启动训练。</li>
+<li>显式声明可按关键字传递的参数。单独的 <code>*</code> 可用于引入仅限关键字的参数。自动发现不支持仅限位置的参数、<code>*args</code> 和 <code>**kwargs</code>。类型提示可选。此例中 <code>run_name</code> 和 <code>comments</code> 必填，<code>n_epochs</code> 默认为 10。</li>
+<li>默认值可用字符串、有限数值、布尔值、<code>None</code>、列表、元组和键为字符串的字典等字面量，也可引用同一文件中此前以字面量赋值的常量。需要计算的默认值请移到函数体内，例如先用 <code>None</code> 作为默认值。</li>
+<li>面板只解析语法，不导入文件或计算表达式。它扫描启动目录下的普通 <code>.py</code> 文件，无文件名前缀要求。修改后请重新打开表单。包内函数、其他名称的函数或含动态默认值的函数，请在 Python 中使用 <code>queue.register(train)</code>。</li>
+</ul>
+<h3>从 Python 提交</h3>
+<p>将函数本身传给 <code>add</code>。工作进程稍后会在新的 Python 进程中调用它。函数可以配置自定义实验、调用 <code>experiment.start()</code>，并在返回前完成性能分析或测试。普通的直接调用仍是同步的。</p>
+<pre><code>from Training import TrainingQueue
+from main import train
+
+queue = TrainingQueue()
+queue.add(train, run_name="baseline_call", n_epochs=10)
+short = queue.add(train, run_name="short", n_epochs=3)
+print(queue)</code></pre>
+<p>首次添加任务会启动后台工作进程，提交进程随后即可退出。如果框架位于其他项目内，请使用 <code>from JimmyTorch.Training import TrainingQueue</code>，并从项目自己的模块中导入训练函数。</p>
+<h3>从另一个会话管理任务</h3>
+<p>在同一台机器上打开相同的 <code>Runs</code> 目录。使用 <code>add</code> 返回的任务 ID，或从 <code>jobs()</code> 读取。排队位置只计算等待中的任务，位置 0 将最先启动。</p>
+<pre><code>from Training import TrainingQueue
+from main import train
+
+queue = TrainingQueue()
+queue.pause()  # Let any current job finish
+job = queue.add(train, run_name="priority", n_epochs=2)
+queue.move(job, 0)
+queue.update(job, n_epochs=4)
+print(queue.jobs())
+queue.resume()</code></pre>
+<div class="table-wrap"><table><thead><tr><th>Python</th><th>作用</th></tr></thead><tbody>
+<tr><td><code>queue.register(train)</code></td><td>在<a href="experiment-manager.html#queue">添加训练</a>中显示额外的可导入函数，无需启动它。通过 Python 提交时会自动注册对应函数。</td></tr>
+<tr><td><code>queue.jobs()</code></td><td>当前任务排在最前，后面是等待中的任务。每个字典包含 <code>id</code>、<code>function</code>、<code>kwargs</code>、<code>status</code>、时间戳、<code>run_dir</code> 和 <code>log_path</code>。</td></tr>
+<tr><td><code>queue.remove(job)</code></td><td>只能移除等待中的任务。如果任务已经启动，编辑会失败并返回 <code>Conflict</code>。</td></tr>
+<tr><td><code>queue.stop(job)</code></td><td>请求平稳中断指定的运行中任务，并暂停后续启动。请先检查现有检查点，再决定如何继续。</td></tr>
+<tr><td><code>queue.history()</code></td><td>按结束时间从新到旧列出所有已结束记录。可检查 <code>exit_code</code>、<code>error</code> 和合并输出日志。一次调用失败后，下一个任务仍可启动。</td></tr>
+</tbody></table></div>
+<h3>执行与恢复</h3>
+<ul>
+<li>支持字符串、有限数值、布尔值、<code>None</code>、路径、元组、列表以及键为字符串的字典。队列保存传入值和默认值，不接受 lambda、闭包和已实例化的模型。调用方收到任务 ID，训练器保留在子进程中。</li>
+<li>为每次运行分配独立目录。实验继续控制 <code>new</code>、<code>resume</code> 和 <code>replace</code> 的行为。请让异常正常传播，便于工作进程记录退出码。</li>
+<li>队列会记住解释器、工作目录和模块位置，任务启动时从该位置导入代码。如需固定代码版本，请从保留的快照提交，共用同一 <code>Runs</code> 目录。请勿将凭据写入参数或日志。</li>
+</ul>
+<p>队列状态和合并的终端日志保存在 <code>Runs/.queue/</code> 下。崩溃后请检查 <code>queue.history()</code> 和日志。仍在运行的子进程会保留锁。等它退出，检查中断的任务后再调用 <code>queue.resume()</code>。工作进程不会自动重试失败或中断的任务。</p>
+<div class="callout warning"><strong>每个解析后的运行根目录对应一个本地队列。</strong>请让 <code>TrainingQueue(runs_root)</code> 与面板的 <code>--runs-root</code> 指向同一目录。训练函数仍控制输出位置。工作进程会等待标准数据集、模型、运行目录结构下的写入锁释放。单独的启动脚本仍可独立启动训练，切换到队列之前请先结束已有批处理脚本。</div>
+</section>
+<section aria-labelledby="constants" class="section"><h2 id="constants">实验常量</h2>
+<div class="table-wrap"><table><thead><tr><th>键名</th><th>默认值</th><th>含义</th></tr></thead><tbody>
+<tr><td><code>n_epochs</code></td><td><code>100</code></td><td>最大 epoch 数。</td></tr>
+<tr><td><code>moving_avg</code></td><td><code>100</code></td><td>训练损失的上报平滑窗口。</td></tr>
+<tr><td><code>eval_interval</code></td><td><code>1</code></td><td>按此间隔评估（epoch 从 0 开始），最后一个 epoch 也会评估，包括正常早停。</td></tr>
+<tr><td><code>early_stop_lr</code></td><td><code>0.0</code></td><td>默认禁用。SampleCNN 模板与 main.train 设为 1e-6。</td></tr>
+<tr><td><code>save_dir</code></td><td><code>None</code></td><td>检查点根目录。若指定运行名称，会将其追加到路径末尾。</td></tr>
+<tr><td><code>log_dir</code></td><td><code>None</code></td><td>日志根目录，默认使用解析后的保存目录。</td></tr>
+<tr><td><code>experiment_manager_server_port</code></td><td><code>9000</code></td><td>训练客户端上报数据的目标端口。</td></tr>
+<tr><td><code>enable_tensorboard</code></td><td><code>False</code></td><td>在 SQLite 运行记录之外同时写入 TensorBoard 事件。</td></tr>
+</tbody></table></div>
+<p>可向 <code>experiment.constants</code> 添加其他 <code>JimmyTrainer</code> 选项，例如 <code>progress_show_recent_steps</code>、<code>progress_refresh_interval</code> 和 <code>progress_host</code>。</p>
+</section>
+<section aria-labelledby="loop" class="section"><h2 id="loop">训练循环、调度器与检查点策略</h2>
+<ul>
+<li>每个 epoch 都使用 <code>MultiThreadLoader(queue_size=3)</code> 包装训练集。</li>
+<li>每个已声明的训练损失名称对应一个 <code>MovingAvg</code>，用于平滑上报值。</li>
+<li>每个 epoch 结束后，调度器中兼容的 <code>update</code> 函数接收平滑后的 <code>Train/Main</code> 值。</li>
+<li>评估时对每个验证 batch 调用 <code>model.evalStep</code>，分别计算每项已声明评估损失的平均值。</li>
+<li>在评估轮次中，如果 <code>Eval/Main</code> 改善就更新 <code>best.pth</code>，每次都覆盖 <code>last.pth</code>。</li>
+<li>当 <code>early_stop_lr &gt; 0</code> 且当前学习率低于该阈值时，训练提前结束。</li>
+</ul>
+<div class="callout warning"><strong>最终检查点。</strong>示例训练器一定会在最后一个 epoch 评估一次，即使该轮不在定期评估计划内。正常结束时，最终权重写入 <code>last.pth</code>。发生错误或中断时，留下的可能是较早的检查点。</div>
+</section>
+<section aria-labelledby="resume" class="section"><h2 id="resume">恢复与测试</h2>
+<pre><code>from JimmyExperiment import JimmyExperiment
+
+experiment = JimmyExperiment(comments="Continue from the baseline weights.", dir_name="continued")
+trainer = experiment.start("Runs/MNISTSampleDataset/SampleCNN/sample_cnn_baseline/last.pth")
+
+# Explicit testing returns one row per batch.
+report = experiment.test(trainer.model, experiment.test_set_cfg.build())
+report.to_csv("test-report.csv", index=False)</code></pre>
+<p>若要在已有运行目录中继续，请设置 <code>experiment.run_mode = "resume"</code>，并使用原名称和检查点。模型权重会恢复，优化器和调度器会重新初始化。</p>
+<p><code>JimmyExperiment.test()</code> 调用 <code>model.testStep</code>，返回 pandas <code>DataFrame</code>，包含每个 batch 的各项已声明评估指标。</p>
+</section>
+<section aria-labelledby="custom" class="section"><h2 id="custom">自定义训练器</h2><p>需要其他训练方式时，可将兼容的类赋给 <code>experiment.trainer_type</code>。它会接收已构建的训练集、验证集、模型、调度器、解析后的目录、实验常量与 <code>ExperimentLogger</code>。替换默认训练器时请保留本地日志、关闭和错误处理流程。</p></section>
+<section class="section"><h2>独立的分布式训练流程</h2><p>上述原有类仍以单进程运行。导入 <code>DistributedJimmyExperiment</code> 可启用固定进程组的多机 DDP。使用 torchrun 启动 <code>distributed_main.py</code>，单机也是该流程的一种配置。全局 rank 0 负责验证、运行文件、写入器和检查点。各进程协同处理指标、面板学习率请求与停止操作。模型权重仍可跨环境使用。配置、数据准备和启动示例见分布式训练指南。</p><p><a href="distributed.html">分布式训练指南 →</a></p></section>
+</main>
+</div><footer class="site-footer"><span>JimmyTorch 文档</span><span><a href="experiment-manager.html">下一页：实验管理器 →</a></span></footer>
+</body></html>

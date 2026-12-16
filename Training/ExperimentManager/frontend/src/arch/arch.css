@@ -199,3 +199,6 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.arch-header > div { min-width: 0; overflow-wrap: anywhere; }
+.arch-header .language-toggle { align-self: flex-start; }

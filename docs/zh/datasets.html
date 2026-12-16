@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+
+<html data-theme="dark" lang="zh-CN">
+<head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><meta content="使用 JimmyDataset 与 MultiThreadLoader 实现数据集。" name="description"/><title>数据集 · JimmyTorch</title><link href="../assets/images/jimmytorch-mark.svg" rel="icon" type="image/svg+xml"/><link href="../assets/css/site.css" rel="stylesheet"/><script defer="" src="../assets/js/site.js"></script></head>
+<body>
+<a class="skip-link" href="#content">跳至正文</a><header class="site-header"><div class="header-inner"><a class="brand" href="index.html"><img alt="" src="../assets/images/jimmytorch-mark.svg"/><span>JimmyTorch 文档</span></a><div class="header-actions"><a class="button" href="https://github.com/JinmingWang/JimmyTorch">GitHub</a><button aria-controls="docs-navigation" aria-expanded="false" class="nav-toggle" data-nav-toggle="" type="button">菜单</button><button aria-label="使用浅色主题" class="icon-button" data-theme-toggle="" type="button">☀</button><a class="button language-switch" data-language-switch href="../datasets.html" lang="en" hreflang="en">English</a></div></div></header>
+<div class="docs-shell"><aside class="sidebar" id="docs-navigation"><nav aria-label="文档导航"><p class="sidebar-label">快速入门</p><a href="index.html">概览</a><a href="getting-started.html">开始使用</a><p class="sidebar-label">核心流程</p><a aria-current="page" href="datasets.html">数据集</a><a href="models.html">模型</a><a href="training.html">训练与评估</a><a href="experiment-manager.html">实验管理器</a><p class="sidebar-label">参考资料</p><a href="utilities.html">专用工具</a><a href="api.html">API 参考</a></nav></aside>
+<main class="docs-main" id="content">
+<header class="page-head"><p class="eyebrow">核心流程 / 数据</p><h1>开发数据集</h1><p class="lede"><code>JimmyDataset</code> 按 batch 迭代，接口与 <code>torch.utils.data.Dataset</code> 的子类不同。数据集负责划分数据、按需打乱顺序，并按与模型约定的格式返回字典。</p></header>
+<section aria-labelledby="contract"><h2 id="contract">接口约定</h2>
+<div class="feature-grid three">
+<article class="feature-card"><span class="number">01</span><h3>调用基类初始化方法</h3><p>传入 <code>set_name</code>、<code>batch_size</code>、<code>drop_last</code> 和 <code>shuffle</code>。</p></article>
+<article class="feature-card"><span class="number">02</span><h3>设置样本数</h3><p>加载并选定数据划分后，将实际样本数赋给 <code>self.n_samples</code>。</p></article>
+<article class="feature-card"><span class="number">03</span><h3>返回 batch 字典</h3><p><code>__getitem__</code> 接收从 0 开始的 batch 索引，按名称返回该批次的各项数据。</p></article>
+</div>
+</section>
+<section aria-labelledby="implementation" class="section"><h2 id="implementation">最小实现</h2>
+<pre><code>from typing import Literal
+import torch
+from Datasets import JimmyDataset, DEVICE
+
+
+class MyDataset(JimmyDataset):
+    def __init__(
+        self,
+        set_name: Literal["train", "eval", "test", "debug", "all"],
+        batch_size: int,
+        drop_last: bool = False,
+        shuffle: bool = False,
+    ):
+        super().__init__(set_name, batch_size, drop_last, shuffle)
+
+        all_inputs = torch.load("processed-data.pth", map_location=DEVICE)
+        splits = {
+            "train": slice(0, -300),
+            "eval": slice(-300, -200),
+            "test": slice(-200, None),
+            "debug": slice(0, 100),
+            "all": slice(None),
+        }
+        selected = splits[set_name]
+        self.features = all_inputs["features"][selected].to(DEVICE)
+        self.labels = all_inputs["labels"][selected].to(DEVICE)
+        self.n_samples = len(self.features)
+
+    def __getitem__(self, idx: int) -&gt; dict:
+        start = idx * self.batch_size
+        end = min(start + self.batch_size, self.n_samples)
+        indices = self._indices[start:end]
+        return {
+            "features": self.features[indices],
+            "labels": self.labels[indices],
+        }</code></pre>
+<div class="callout"><strong>键名要体现含义。</strong>框架不强制使用 <code>input</code> 和 <code>target</code>。统一使用领域内的名称有助于理解模型接口和排查问题。</div>
+</section>
+<section aria-labelledby="iteration" class="section"><h2 id="iteration">分批与迭代</h2>
+<div class="table-wrap"><table><thead><tr><th>成员</th><th>行为</th></tr></thead><tbody>
+<tr><td><code>n_batches</code></td><td>根据 <code>n_samples</code>、<code>batch_size</code> 和 <code>drop_last</code> 重新计算 batch 数。</td></tr>
+<tr><td><code>__len__()</code></td><td>返回样本总数，单位为单个样本。</td></tr>
+<tr><td><code>__iter__()</code></td><td>重置 batch 游标并创建 <code>self._indices</code>，按需打乱顺序。</td></tr>
+<tr><td><code>__next__()</code></td><td>使用 batch 索引 <code>0..n_batches-1</code> 调用 <code>__getitem__</code>。</td></tr>
+</tbody></table></div>
+<p><code>__iter__</code> 负责初始化 <code>_indices</code>。如果自定义的 <code>__getitem__</code> 依赖它，先迭代数据集或调用 <code>iter(dataset)</code>。</p>
+</section>
+<section aria-labelledby="loader" class="section"><h2 id="loader">使用 MultiThreadLoader 排队预处理</h2>
+<p><code>JimmyTrainer</code> 使用 <code>MultiThreadLoader</code> 包装训练集。加载器通过一个后台生产线程和有界队列，让 CPU 端的 batch 处理与模型执行并行进行。</p>
+<pre><code>from Datasets import MultiThreadLoader
+
+loader = MultiThreadLoader(train_set, queue_size=3)
+for batch in loader:
+    train_on(batch)</code></pre>
+<p>构造参数为 <code>queue_size</code>，不接受 <code>num_workers</code>。确保 <code>__getitem__</code> 线程安全。如果直接迭代更简单，可以省去加载器。</p>
+</section>
+<section aria-labelledby="device" class="section"><h2 id="device">设备与加载策略</h2>
+<p><code>Datasets.DEVICE</code> 优先选择 CUDA，否则使用 CPU。内置 MNIST 数据集会将张量预加载到该设备。如果显存能容纳处理后的数据，自定义数据集也可以优先使用 GPU。基类不会自动移动数据，是否预加载由数据集决定。</p>
+<div class="callout warning"><strong>根据数据集选择内存策略。</strong>预加载前先估算整个数据划分所需的空间。处理大规模数据时要限制加载量，并确保返回字典中的数据位于模型预期的设备上。</div>
+</section>
+<section aria-labelledby="specialized" class="section"><h2 id="specialized">专用数据工具</h2><p>JimmyTorch 提供轨迹变换、序列填充、3D 网格加载与切片、投影及有符号距离栅格化工具。具体名称和限制见<a href="utilities.html">专用工具</a>。</p></section>
+<section class="section"><h2>启用分布式数据集</h2><p>DDP 使用 <code>DistributedJimmyDataset</code>。训练器会调用 <code>configureDistributed(rank, world_size, seed)</code> 和 <code>setEpoch(epoch)</code>。全局 <code>n_samples</code> 和按 batch 索引的 <code>__getitem__</code> 保持不变，<code>local_n_samples</code> 与 <code>n_batches</code> 描述每个进程的本地数据。自定义迭代器须使用当前 rank 的 <code>_indices</code>，并严格按本地 batch 数产出数据。<code>drop_last=False</code> 时通过重复样本补齐，否则丢弃尾部。独立的加载器可传播错误并支持关闭。原有数据集行为保持不变。</p><p><a href="distributed.html">分布式训练指南 →</a></p></section>
+</main>
+</div><footer class="site-footer"><span>JimmyTorch 文档</span><span><a href="models.html">下一页：模型 →</a></span></footer>
+</body></html>

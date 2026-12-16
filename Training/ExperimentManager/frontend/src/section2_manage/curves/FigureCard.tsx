@@ -1,3 +1,4 @@
+import { useLanguage } from "../../language";
 import { figuresFor, useRevision } from "../../state/runData";
 import { useEffect, useState } from "react";
 import type { RunNode } from "../../api/rest";
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function FigureCard({ tag, node, onFullscreen }: Props) {
+  const { tr } = useLanguage();
   const [step, setStep] = useState<number | null>(null);
   const revision = useRevision([keyOf(node)]);
   useEffect(() => {
@@ -37,7 +39,7 @@ export function FigureCard({ tag, node, onFullscreen }: Props) {
           alt={`${tag} step ${step}`}
         />
       ) : (
-        <div className="figure-card-empty">No figures.</div>
+        <div className="figure-card-empty">{tr("No figures.")}</div>
       )}
     </div>
   );

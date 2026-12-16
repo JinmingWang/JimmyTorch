@@ -1,3 +1,4 @@
+import { useLanguage } from "../../language";
 import { attempt } from "../../state/saves";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -48,6 +49,7 @@ function computeGroupState(memberKeys: string[], checked: Set<string>): CheckSta
 }
 
 export function TreeView({ tree, reveal, onSelectRun }: Props) {
+  const { tr, zh } = useLanguage();
   const selectedKey = useUIStore((s) => s.selectedKey);
   const checkedKeys = useUIStore((s) => s.checkedKeys);
   const styles = useUIStore(selectRunStyles);
@@ -94,7 +96,7 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
   if (!tree || Object.keys(tree.datasets).length === 0) {
     return (
       <div className="tree-empty">
-        No runs yet. Start a training and it will appear here.
+        {tr("No runs yet. Start a training and it will appear here.")}
       </div>
     );
   }
@@ -116,10 +118,10 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
         <input
           type="text"
           value={query}
-          placeholder="Filter runs..."
+          placeholder={tr("Filter runs...")}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <span className="tree-count">{allRuns.length} run{allRuns.length === 1 ? "" : "s"}</span>
+        <span className="tree-count">{allRuns.length} {zh ? "次运行" : allRuns.length === 1 ? "run" : "runs"}</span>
       </div>
       <ul className="tree-root">
         {Object.entries(tree.datasets).map(([dataset, models]) => {
@@ -205,7 +207,7 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
                                 <button
                                   type="button"
                                   className={`tree-star-btn${node.starred ? " on" : ""}`}
-                                  title={node.starred ? "Unstar" : "Star"}
+                                  title={node.starred ? tr("Unstar") : tr("Star")}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     void attempt(() => setStarred(dataset, model, runName, !node.starred));
@@ -241,11 +243,12 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
 }
 
 function RunStartTooltip({ tooltip }: { tooltip: RunTooltip }) {
+  const { tr } = useLanguage();
   const date = tooltip.createdAt == null
-    ? "Start date unavailable"
+    ? tr("Start date unavailable")
     : new Date(tooltip.createdAt * 1000).toLocaleDateString();
   const time = tooltip.createdAt == null
-    ? "Start time unavailable"
+    ? tr("Start time unavailable")
     : new Date(tooltip.createdAt * 1000).toLocaleTimeString();
   const left = Math.min(tooltip.x + 14, window.innerWidth - 190);
   const top = Math.min(tooltip.y + 16, window.innerHeight - 64);
