@@ -24,6 +24,21 @@ trainer = experiment.start()</code></pre>
         <p><code>DynamicConfig</code> stores a target class plus public attributes. <code>build()</code> passes those attributes as keyword arguments to the current <code>cls</code>. Use <code>add(**kwargs)</code> or attribute assignment to update them and <code>remove(key)</code> to delete one.</p>
       </section>
 
+      <section class="section" aria-labelledby="muon"><h2 id="muon">Use MuonAdamW</h2>
+        <p>Replace the entire optimizer configuration before <code>experiment.start()</code> to clear arguments from the previous optimizer. Embedded projects import the two classes from <code>JimmyTorch.DynamicConfig</code> and <code>JimmyTorch.Optimizers</code>.</p>
+        <pre><code>from DynamicConfig import DynamicConfig
+from Optimizers import MuonAdamW
+
+experiment.optimizer_cfg = DynamicConfig(
+    MuonAdamW, lr=1e-3, weight_decay=0.01,
+    momentum=0.95, ns_steps=5, adjust_lr_fn="match_rms_adamw",
+)</code></pre>
+        <p>Select <code>MuonAdamW</code> in the queue's Experiment editor to edit settings or save a template. In Python, pass <code>optimizer_cfg={"cls": "Optimizers.MuonAdamW", "lr": 1e-3}</code> to <code>queue.add_experiment()</code>. The identifier is the same in embedded projects.</p>
+        <p>Scheduling, manual changes and early stopping share one base learning rate. The multipliers <code>muon_lr_scale</code> and <code>adamw_lr_scale</code> both default to 1. Muon additionally scales updates by matrix shape. The default <code>match_rms_adamw</code> lets you start with an AdamW learning rate. You can also select <code>original</code>.</p>
+        <p>Automatic routing uses module types, names and registration order. Muon handles hidden Linear weights, attention projections and standard convolution kernels after the first one. Kernels flatten along the output channel axis. AdamW handles biases, normalization, embeddings, recognized output heads and unrecognized parameters. Without a named head, a trailing ordinary Linear layer is treated as the output. Dense gradients are required.</p>
+        <p>For custom models or multiple outputs, inspect <code>model.named_parameters()</code> alongside <code>model.optimizer.param_groups[0]["muon_mask"]</code> after initialization. Override <code>getOptimizerParameters()</code> to return <code>[dict(params=params, muon_mask=flags)]</code> with one boolean per parameter, True for Muon. When constructing directly, use <code>MuonAdamW(model)</code> for module-aware routing. Passing <code>model.parameters()</code> uses shape alone and assigns every tensor of rank two or higher to Muon.</p>
+      </section>
+
       <section class="section" aria-labelledby="lifecycle"><h2 id="lifecycle">What <code>start()</code> does</h2>
         <div class="feature-grid three">
           <article class="feature-card"><span class="number">01</span><h3>Build</h3><p>Builds <code>train_set_cfg</code> and <code>eval_set_cfg</code> separately. The test configuration is recorded for later use.</p></article>
@@ -69,7 +84,7 @@ self.model_cfg.optimizer_cls = self.optimizer_cfg.cls
 self.model_cfg.optimizer_args = self.optimizer_cfg.arguments()</code></pre>
         <p>Use <code>arguments()</code> to pass all configured optimizer arguments, including ones added later. The model supplies its own parameters when it creates the optimizer. The bundled <code>JimmyExperiment</code> also accepts the original shared <code>dataset_cfg</code> and optimizer settings on <code>model_cfg</code>. For new projects use the independent configurations throughout. Avoid mixing legacy and independent settings.</p>
         <ul>
-          <li>The class lists use installed PyTorch optimizers and project classes derived from <code>JimmyModel</code> under <code>Models/</code> or <code>JimmyDataset</code> under <code>Datasets/</code>. Classes need importable module paths. Define constructor arguments explicitly.</li>
+          <li>The class lists use bundled and installed PyTorch optimizers and project classes derived from <code>JimmyModel</code> under <code>Models/</code> or <code>JimmyDataset</code> under <code>Datasets/</code>. Classes need importable module paths. Define constructor arguments explicitly.</li>
           <li>Constructor defaults are filled first. Literal project settings override them, and the edits saved with the job take precedence. Changing class rebuilds its fields. Enter tuples and lists as JSON arrays, such as <code>[0.9, 0.999]</code> for <code>betas</code>.</li>
           <li>The form reads Python syntax without importing project files. Computed settings, objects, callables and custom setup may need Python. Use <strong>train()</strong> for these cases, including custom scheduling, preprocessing and post-training tests. The built-in training path records the test configuration without evaluating the test set.</li>
         </ul>

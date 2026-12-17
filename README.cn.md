@@ -78,6 +78,8 @@ Experiment 任务用 `dir_name` 指定目录。`queue.add` 按训练函数的参
 
 [Python 队列用法](docs/training.html#queue) · [实验配置约定](docs/training.html#experiment-editor) · [图形界面操作](docs/experiment-manager.html#queue)
 
+在 Experiment 的优化器菜单中选择 [MuonAdamW](docs/zh/training.html#muon)，即可让隐藏层矩阵使用 Muon，其余参数使用 AdamW。两者共用面板显示的基础学习率。
+
 ## 快速开始
 
 ```bash
@@ -101,6 +103,7 @@ python main.py
 ```text
 Datasets/                     批处理接口与数据预处理工具
 Models/                       模型基类、网络层、损失和注意力模块
+Optimizers/                   Muon 与 AdamW 混合优化器
 DiffusionModels/              DDPM、DDIM、Score-SDE 与 DPM-Solver++ 过程
 Training/TrainingQueue/       训练队列与后台执行
 Training/ExperimentManager/   本地记录、实时客户端、服务端与可视化界面

@@ -134,11 +134,19 @@ def _optimizers():
     if not torch or not torch.origin:
         return {}
     folder = Path(torch.origin).parent / "optim"
-    options = _options(folder, "Optimizer", {})
-    return {"torch.optim." + key.split(".")[-1]: [p for p in fields if p["name"] != "params"]
-            for key, fields in options.items() if key.split(".")[-1] in {
-                "Adam", "AdamW", "SGD", "Adagrad", "Adadelta", "Adamax", "RMSprop",
-                "Rprop", "RAdam", "NAdam", "ASGD", "Adafactor", "SparseAdam"}}
+    # Keep template identifiers independent of the host project's import prefix.
+    sources = (
+        (folder, "torch.optim", {"Adam", "AdamW", "SGD", "Adagrad", "Adadelta", "Adamax", "RMSprop",
+                                 "Rprop", "RAdam", "NAdam", "ASGD", "Adafactor", "SparseAdam"}),
+        (BASE / "Optimizers", "Optimizers", {"MuonAdamW"}),
+    )
+    choices = {}
+    for directory, package, allowed in sources:
+        for key, fields in _options(directory, "Optimizer", {}).items():
+            name = key.rsplit(".", 1)[-1]
+            if name in allowed:
+                choices[f"{package}.{name}"] = [p for p in fields if p["name"] != "params"]
+    return choices
 
 
 def _defaults(init, names, port):

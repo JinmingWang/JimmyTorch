@@ -78,6 +78,8 @@ The trainer validates on the final epoch. A successful experiment also attempts 
 
 [Python queue guide](docs/training.html#queue) · [Experiment configuration](docs/training.html#experiment-editor) · [Dashboard controls](docs/experiment-manager.html#queue)
 
+Choose [MuonAdamW](docs/training.html#muon) in the Experiment optimizer menu to apply Muon to hidden weights and AdamW to the remaining parameters. Both follow the base learning rate shown in the dashboard.
+
 ## Quick start
 
 ```bash
@@ -120,6 +122,7 @@ Experiment Manager supports both pipelines, displaying all detected GPUs and gro
 ```text
 Datasets/                     Batch contracts and preprocessing utilities
 Models/                       Model base class, layers, losses, and attention
+Optimizers/                   Hybrid Muon and AdamW optimizer
 DiffusionModels/              DDPM, DDIM, Score-SDE, and DPM-Solver++ processes
 Training/TrainingQueue/       Sequential jobs and background execution
 Training/ExperimentManager/   Local logging, live client, server, and dashboard

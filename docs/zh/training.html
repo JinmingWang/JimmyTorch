@@ -23,6 +23,20 @@ experiment.constants.update(n_epochs=10, eval_interval=3)
 trainer = experiment.start()</code></pre>
 <p><code>DynamicConfig</code> 保存目标类和公开属性。<code>build()</code> 将这些属性作为关键字参数传给当前的 <code>cls</code>。通过 <code>add(**kwargs)</code> 或直接给属性赋值来更新设置，用 <code>remove(key)</code> 删除单项。</p>
 </section>
+<section aria-labelledby="muon" class="section"><h2 id="muon">使用 MuonAdamW</h2>
+<p>在 <code>experiment.start()</code> 之前替换整个优化器配置，避免沿用旧优化器的参数。内嵌项目从 <code>JimmyTorch.DynamicConfig</code> 和 <code>JimmyTorch.Optimizers</code> 导入下面两个类。</p>
+<pre><code>from DynamicConfig import DynamicConfig
+from Optimizers import MuonAdamW
+
+experiment.optimizer_cfg = DynamicConfig(
+    MuonAdamW, lr=1e-3, weight_decay=0.01,
+    momentum=0.95, ns_steps=5, adjust_lr_fn="match_rms_adamw",
+)</code></pre>
+<p>在训练队列的 Experiment 编辑器中选择 <code>MuonAdamW</code>，即可编辑参数并保存模板。使用 Python 时，把 <code>optimizer_cfg={"cls": "Optimizers.MuonAdamW", "lr": 1e-3}</code> 传给 <code>queue.add_experiment()</code>。内嵌项目也用这个类名。</p>
+<p>调度器、在线调节和早停共用一个基础学习率。<code>muon_lr_scale</code> 与 <code>adamw_lr_scale</code> 分别控制两种算法的倍率，默认均为 1。Muon 还根据矩阵尺寸调整更新幅度。默认的 <code>match_rms_adamw</code> 便于从 AdamW 的学习率起步，也可以选择 <code>original</code>。</p>
+<p>自动分配依据模块类型、名称和注册顺序。隐藏 Linear 权重、注意力投影及首层之后的普通卷积核使用 Muon。卷积核按输出通道展平。偏置、归一化、Embedding、可识别的输出头和未识别的参数使用 AdamW。若没有命名输出头，则将末尾的普通 Linear 视作输出层。仅支持稠密梯度。</p>
+<p>多输出或自定义模型可在初始化后将 <code>model.named_parameters()</code> 与 <code>model.optimizer.param_groups[0]["muon_mask"]</code> 对照检查。若需自定义，覆盖 <code>getOptimizerParameters()</code>，返回 <code>[dict(params=params, muon_mask=flags)]</code>。每个布尔值对应一个参数，True 表示使用 Muon。直接调用优化器时，传入 <code>MuonAdamW(model)</code> 可保留模块信息，传入 <code>model.parameters()</code> 则仅根据维数分配，所有至少二维的参数都会使用 Muon。</p>
+</section>
 <section aria-labelledby="lifecycle" class="section"><h2 id="lifecycle"><code>start()</code> 的执行流程</h2>
 <div class="feature-grid three">
 <article class="feature-card"><span class="number">01</span><h3>构建</h3><p>分别构建 <code>train_set_cfg</code> 和 <code>eval_set_cfg</code>。测试配置会记录下来供后续使用。</p></article>
@@ -66,7 +80,7 @@ self.model_cfg.optimizer_cls = self.optimizer_cfg.cls
 self.model_cfg.optimizer_args = self.optimizer_cfg.arguments()</code></pre>
 <p>使用 <code>arguments()</code> 传递所有已配置的优化器参数，包括后续新增的参数。模型在创建优化器时会传入自身参数。内置的 <code>JimmyExperiment</code> 仍接受原有的共享 <code>dataset_cfg</code> 和 <code>model_cfg</code> 上的优化器设置。新项目建议全程使用独立配置，避免与旧配置混用。</p>
 <ul>
-<li>类列表包括已安装的 PyTorch 优化器、<code>Models/</code> 下继承自 <code>JimmyModel</code> 的项目类及 <code>Datasets/</code> 下继承自 <code>JimmyDataset</code> 的项目类。请确保模块路径可导入，并显式声明构造参数。</li>
+<li>类列表包括内置优化器、已安装的 PyTorch 优化器、<code>Models/</code> 下继承自 <code>JimmyModel</code> 的项目类及 <code>Datasets/</code> 下继承自 <code>JimmyDataset</code> 的项目类。请确保模块路径可导入，并显式声明构造参数。</li>
 <li>表单先填入构造方法的默认值，再应用项目中以字面量指定的设置，最后应用任务保存的修改。切换类会重新生成字段。元组和列表用 JSON 数组填写，例如用 <code>[0.9, 0.999]</code> 表示 <code>betas</code>。</li>
 <li>表单通过解析 Python 语法读取设置，无需导入项目文件。计算生成的设置、对象、可调用对象及自定义初始化可能需要 Python 实现。这些情况以及自定义调度、预处理和训练后测试可使用 <strong>train()</strong>。内置训练流程保存测试配置，训练期间不评估测试集。</li>
 </ul>

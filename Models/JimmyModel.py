@@ -33,23 +33,25 @@ class JimmyModel(nn.Module):
             self.scaler = torch.cuda.amp.GradScaler(init_scale=2.0**14) if mixed_precision else None
         self.clip_grad = clip_grad
 
-
+    def getOptimizerParameters(self):
+        """Override for custom groups, or let the optimizer inspect module roles."""
+        provider = getattr(self.optimizer_cls, "parametersForModel", None)
+        return provider(self) if callable(provider) else self.parameters()
 
     def initialize(self) -> None:
-        """
-        Initialize the optimizer for the model.
-        :param optimizer_cls: The optimizer class to use (e.g., torch.optim.Adam).
-        :param optimizer_args: A dictionary of arguments to pass to the optimizer constructor.
-        :return:
-        """
+        """Construct the optimizer after moving the model to its training device."""
         if self.compile_model:
             torch.set_float32_matmul_precision('high')
             self.compile()
 
-        if self.optimizer_cls is None or self.optimizer_args is None:
-            self.optimizer = torch.optim.Adam(self.parameters(), lr=1e-3)
+        # Keep the legacy Adam fallback for models without a full configuration.
+        args = self.optimizer_args
+        if args is None and callable(getattr(self.optimizer_cls, "parametersForModel", None)):
+            args = {}
+        if self.optimizer_cls is None or args is None:
+            self.optimizer = torch.optim.Adam(self.getOptimizerParameters(), lr=1e-3)
         else:
-            self.optimizer = self.optimizer_cls(self.parameters(), **self.optimizer_args)
+            self.optimizer = self.optimizer_cls(self.getOptimizerParameters(), **args)
 
 
     @property

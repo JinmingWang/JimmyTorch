@@ -5,7 +5,7 @@ import importlib
 from pathlib import Path
 
 from . import calls
-from .catalog import GROUPS
+from .catalog import BASE, GROUPS
 
 
 def _values(fields, values):
@@ -81,7 +81,12 @@ def start(experiment_cls, spec, args):
     for name in GROUPS:
         selected = config[name]
         module_name, _, symbol = selected["cls"].rpartition(".")
+        bundled = name == "optimizer_cfg" and module_name == "Optimizers"
+        if bundled and (Path(spec["cwd"]) / "JimmyTorch").resolve() == BASE:
+            module_name = "JimmyTorch.Optimizers"
         module = importlib.import_module(module_name)
+        if bundled and Path(module.__file__).resolve().parent != BASE / "Optimizers":
+            raise ImportError(f"Expected {symbol} in JimmyTorch's Optimizers directory")
         cls = getattr(module, symbol)
         if name != "optimizer_cfg":
             folder = "Models" if name == "model_cfg" else "Datasets"
