@@ -13,6 +13,7 @@ from Datasets import DEVICE, MNISTSampleDataset
 from DynamicConfig import DynamicConfig
 from JimmyTrainer import JimmyTrainer
 from Models import SampleCNN
+from Training._evaluation import trainer_options
 from Training.ExperimentManager import ExperimentLogger, DEFAULT_SERVER_PORT
 from Training.ExperimentManager.model_profile import record_model_profile
 
@@ -38,6 +39,7 @@ class JimmyExperiment:
             "n_epochs": 100,
             "moving_avg": 100,
             "eval_interval": 1,
+            "eval_unit": "epoch",
             "early_stop_lr": 0.0,
             "save_dir": None,
             "log_dir": None,
@@ -85,6 +87,7 @@ class JimmyExperiment:
 
     def start(self, checkpoint: str = None) -> JimmyTrainer:
         """Train, validate and profile one run. Testing is a separate, explicit call."""
+        trainer_kwargs = trainer_options(self.constants, self.trainer_type)
         rprint(f'[#00ff00]--- Start Experiment "{self.comments}" ---[/#00ff00]')
         train_cfg, eval_cfg = self._training_configs()
         train_set = train_cfg.build()
@@ -147,8 +150,7 @@ class JimmyExperiment:
                 **{k: v for k, v in self.constants.items() if k not in ("save_dir", "log_dir")},
             })
 
-            trainer_kwargs = dict(self.constants)
-            trainer_kwargs["progress_port"] = trainer_kwargs.pop("experiment_manager_server_port")
+            trainer_kwargs.update(save_dir=self.constants["save_dir"], log_dir=self.constants["log_dir"])
             trainer = self.trainer_type(train_set=train_set, eval_set=eval_set, model=model,
                                         lr_scheduler=lr_scheduler, exp_logger=exp_logger, **trainer_kwargs)
             trainer.start()

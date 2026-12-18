@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import sys
 
+from .._evaluation import EVAL_UNITS, validate_eval_schedule
+
 
 FILE_ENTRY = "file-"
 EXPERIMENT_ENTRY = "experiment-"
@@ -62,6 +64,15 @@ def field(name, default=inspect.Parameter.empty, annotation=""):
                 nullable=(not required and default is None) or "None" in annotation)
 
 
+def training_fields(fields):
+    """Recognize the schedule in training calls and constants only, never in model or dataset arguments."""
+    by_name = {f["name"]: f for f in fields}
+    unit = by_name.get("eval_unit")
+    if unit and unit["default"] in EVAL_UNITS and "eval_interval" in by_name:
+        unit["choices"] = list(EVAL_UNITS)
+    return fields
+
+
 def describe(train, kwargs=None):
     if (not inspect.isfunction(train) or train.__qualname__ != train.__name__
             or not train.__name__.isidentifier() or inspect.iscoroutinefunction(train)
@@ -102,7 +113,7 @@ def specification(name, function, source, root, cwd, fields):
            ("CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
             "MKL_THREADING_LAYER", "PYTHONPATH")}
     spec = dict(module=name, function=function, source=str(source), root=str(root),
-                cwd=str(cwd), python=sys.executable, fields=fields, env=env)
+                cwd=str(cwd), python=sys.executable, fields=training_fields(fields), env=env)
     spec["id"] = fingerprint(spec)
     return spec
 
@@ -164,4 +175,6 @@ def bind(spec, changes, previous=None, *, browser=False):
         if p["required"] and key == "comments" and (not isinstance(value, str) or not value.strip()):
             raise ValueError("Write a comment describing the training run")
         args[key] = value
+    if "eval_interval" in fields and fields.get("eval_unit", {}).get("choices") == list(EVAL_UNITS):
+        validate_eval_schedule(args["eval_unit"], args["eval_interval"])
     return args

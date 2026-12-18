@@ -2,16 +2,15 @@ import torch
 from .Dataset import DistributedJimmyDataset
 from .Loader import DistributedLoader
 from .MovingAverage import MovingAvg
+from Training._evaluation import evaluation_due, validate_and_save, validate_eval_schedule
 from Training.ExperimentManager import (
     ExperimentLogger,
     STATUS_DONE,
     STATUS_ERROR,
-    STATUS_EVALUATING,
     STATUS_TRAINING,
 )
 from .Model import DistributedJimmyModel
 import matplotlib.pyplot as plt
-import os
 from typing import Any, Optional
 import uuid
 from .Context import DistributedContext, moveToDevice
@@ -37,7 +36,8 @@ class DistributedJimmyTrainer:
                  exp_logger: Optional[ExperimentLogger] = None,
                  enable_tensorboard: bool = False,
                  distributed_context: Optional[DistributedContext] = None,
-                 distributed_seed: int = 0, run_id: str = "", topology=None) -> None:
+                 distributed_seed: int = 0, run_id: str = "", topology=None,
+                 eval_unit: str = "epoch") -> None:
         """
         Initialize the trainer with a dataset, model, optimizer, and comments.
 
@@ -47,15 +47,17 @@ class DistributedJimmyTrainer:
         :param log_dir: A string specifying the directory where the training logs will be saved.
         :param save_dir: A string specifying the directory where the model checkpoints will be saved.
         :param moving_avg: An integer specifying the window size for calculating the moving average of the loss. Default is 100.
-        :param eval_interval: An integer specifying the interval (in epochs) for validation. The final epoch is always evaluated.
+        :param eval_interval: Validate periodically and once at the final step.
+        :param eval_unit: Count epochs ("epoch") or synchronized training steps ("step").
         :param early_stop_lr: A float specifying the learning rate threshold for early stopping. Default is 0.0 (no early stopping).
 
         :param progress_show_recent_steps: show recent steps in GUI
         :param progress_refresh_interval: refresh interval for GUI (in seconds)
         """
 
-        if n_epochs < 1 or eval_interval < 1 or moving_avg < 1:
-            raise ValueError("n_epochs, eval_interval, and moving_avg must be positive.")
+        validate_eval_schedule(eval_unit, eval_interval)
+        if n_epochs < 1 or moving_avg < 1:
+            raise ValueError("n_epochs and moving_avg must be positive.")
         self.distributed_seed = distributed_seed
         self.run_id = run_id
         self.topology = topology
@@ -70,6 +72,7 @@ class DistributedJimmyTrainer:
         self.n_epochs = n_epochs
         self.moving_avg = moving_avg
         self.eval_interval = eval_interval
+        self.eval_unit = eval_unit
         self.early_stop_lr = early_stop_lr
         self.progress_show_recent_steps = progress_show_recent_steps
         self.progress_refresh_interval = progress_refresh_interval
@@ -100,7 +103,7 @@ class DistributedJimmyTrainer:
             context.runAll(validateSetup)
             contracts = context.gatherObjects((self.train_set.n_samples, self.train_set.batch_size,
                 self.train_set.n_batches, self.train_set.drop_last, self.train_set.shuffle,
-                self.model.train_loss_names, self.model.eval_loss_names, self.n_epochs, self.eval_interval))
+                self.model.train_loss_names, self.model.eval_loss_names, self.n_epochs, self.eval_interval, self.eval_unit))
             if any(contract != contracts[0] for contract in contracts):
                 raise ValueError("Dataset, metric and training configuration must match on every rank")
             self.model.enableDistributed(context)
@@ -140,7 +143,9 @@ class DistributedJimmyTrainer:
             best_loss = float("inf")
             self.model.train()
             self.model.optimizer.zero_grad()
+            step = 0
             for epoch in range(self.n_epochs):
+                should_stop = False
                 self.train_set.setEpoch(epoch)
                 loader = DistributedLoader(self.train_set, 3, device=context.device)
                 try:
@@ -164,51 +169,19 @@ class DistributedJimmyTrainer:
                         if pm:
                             pm.mark_learning_rate_applied(self.model.lr)
                             pm.update(epoch, batch_idx, LR=self.model.lr, **loss_dict)
+
+                        step += 1
+                        epoch_end = batch_idx + 1 == len(loader)
+                        if epoch_end:
+                            should_stop = self._finish_epoch(context, pm, tm, loss_dict)
+
+                        if evaluation_due(self.eval_unit, self.eval_interval, epoch=epoch, step=step,
+                                          epoch_end=epoch_end, final_epoch=epoch + 1 == self.n_epochs or should_stop):
+                            best_loss = context.runPrimary(lambda: validate_and_save(self, pm, tm, best_loss))
                 finally:
                     loader.close()
                     loader = None
 
-                def logEpoch():
-                    if tm:
-                        tm.log(pm.overall_progress, LR=self.model.lr, **loss_dict)
-                    if self.exp_logger:
-                        self.exp_logger.log_scalars(pm.overall_progress, LR=self.model.lr, **loss_dict)
-                context.runPrimary(logEpoch)
-                if hasattr(self.lr_scheduler, "update"):
-                    self.lr_scheduler.update(loss_dict["Train/Main"])
-                elif isinstance(self.lr_scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
-                    self.lr_scheduler.step(loss_dict["Train/Main"])
-                else:
-                    self.lr_scheduler.step()
-                if pm:
-                    pm.mark_learning_rate_applied(self.model.lr)
-
-                should_stop = context.broadcastObject(
-                    self.early_stop_lr > 0 and self.model.lr < self.early_stop_lr)
-                if epoch % self.eval_interval == 0 or epoch + 1 == self.n_epochs or should_stop:
-                    def evaluatePrimary():
-                        if self.exp_logger:
-                            self.exp_logger.set_status(STATUS_EVALUATING)
-                        if pm:
-                            pm.set_status(STATUS_EVALUATING)
-                        eval_losses = self.evaluate(self.eval_set, pm=pm, tm=tm)
-                        if tm:
-                            tm.log(pm.overall_progress, **eval_losses)
-                        if self.exp_logger:
-                            self.exp_logger.log_scalars(pm.overall_progress, **eval_losses)
-                            self.exp_logger.set_status(STATUS_TRAINING)
-                        if pm:
-                            pm.set_status(STATUS_TRAINING)
-                        return eval_losses
-                    eval_losses = context.runPrimary(evaluatePrimary)
-                    eval_loss = eval_losses["Eval/Main"]
-                    def saveCheckpoints():
-                        os.makedirs(self.save_dir, exist_ok=True)
-                        if eval_loss < best_loss:
-                            self.model.saveTo(os.path.join(self.save_dir, "best.pth"))
-                        self.model.saveTo(os.path.join(self.save_dir, "last.pth"))
-                    context.runPrimary(saveCheckpoints)
-                    best_loss = min(best_loss, eval_loss)
                 if should_stop:
                     break
             if context.is_primary:
@@ -236,6 +209,24 @@ class DistributedJimmyTrainer:
                 tm.writer.close()
             if owns_context:
                 context.close()
+
+    def _finish_epoch(self, context, pm, tm, loss_dict):
+        def logEpoch():
+            if tm:
+                tm.log(pm.overall_progress, LR=self.model.lr, **loss_dict)
+            if self.exp_logger:
+                self.exp_logger.log_scalars(pm.overall_progress, LR=self.model.lr, **loss_dict)
+
+        context.runPrimary(logEpoch)
+        if hasattr(self.lr_scheduler, "update"):
+            self.lr_scheduler.update(loss_dict["Train/Main"])
+        elif isinstance(self.lr_scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+            self.lr_scheduler.step(loss_dict["Train/Main"])
+        else:
+            self.lr_scheduler.step()
+        if pm:
+            pm.mark_learning_rate_applied(self.model.lr)
+        return context.broadcastObject(self.early_stop_lr > 0 and self.model.lr < self.early_stop_lr)
 
     def evaluate(self, dataset, compute_avg=True, pm=None, tm=None):
         """Evaluate locally; the training loop invokes this only on rank zero."""

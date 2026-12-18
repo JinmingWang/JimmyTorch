@@ -21,6 +21,7 @@ The default run path is `Runs/{DatasetClass}/{ModelClass}/{dir_name}/`; `dir_nam
 - `n_epochs=100`
 - `moving_avg=100`
 - `eval_interval=1`
+- `eval_unit="epoch"`
 - `early_stop_lr=0.0`
 - `save_dir=None`
 - `log_dir=None`
@@ -33,8 +34,8 @@ The trainer also accepts `progress_show_recent_steps`, `progress_refresh_interva
 
 - Training uses `MultiThreadLoader(train_set, 3)` and smooths each declared training loss independently.
 - The scheduler's `update` receives smoothed `Train/Main` after each epoch. A PyTorch scheduler without `update` is adapted from its `step` signature.
-- Evaluation averages each declared loss over validation batches.
-- Lower `Eval/Main` updates `best.pth`. The example trainers evaluate the final epoch once, including normal early stopping, and save `last.pth`. Experiment runs a forward profile after successful training. Use `getProfileInputs` for custom batches.
+- Use a positive integer `eval_interval`. The default `eval_unit="epoch"` preserves zero-based epoch scheduling. For a long single epoch use `experiment.constants.update(n_epochs=1, eval_unit="step", eval_interval=500)`. Count completed training batches across epochs, starting at one. Each synchronized DDP step counts once across all ranks. Keep scheduler updates and LR early stopping at epoch boundaries.
+- Evaluation averages each declared loss over validation batches. Every validation saves `last.pth` and a lower `Eval/Main` updates `best.pth`. The example trainers validate exactly once at the final step, including normal early stopping. Experiment runs a forward profile after successful training. Use `getProfileInputs` for custom batches.
 - A positive `early_stop_lr` stops training when current learning rate drops below the threshold.
 - Logger status must close as done or error, and the live client must close in `finally`.
 

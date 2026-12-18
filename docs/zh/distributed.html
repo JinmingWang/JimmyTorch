@@ -82,7 +82,7 @@ class MyDistributedDataset(DistributedJimmyDataset):
   → global rank 0 validation + checkpoints → broadcast results
   → coordinated stopping → reporters/loaders/DDP cleanup</code></pre>
 <p>只有全局 rank 0 创建运行元数据、SQLite 日志、TensorBoard 写入器、图像和 best/last 检查点。其他 rank 接收运行标识与路径，无需打开这些目录。面板发送的学习率请求在更新前广播，仍只作用于优化器的第一个参数组。训练指标先求平均再平滑，各调度器接收相同的值。验证仍按 batch 求平均。</p>
-<p>当 <code>epoch % eval_interval == 0</code> 时进行验证，最后一个 epoch 或正常早停时也会验证。指标改善时保存 <code>best.pth</code>，每次评估保存 <code>last.pth</code>。文件包含未包装的普通模型权重。分布式加载器显式映射设备，要求权重键名和形状匹配。rank 0 在 DDP 同步前加载权重，其他机器无需访问该文件。此操作不会恢复优化器、调度器、随机数生成器或 epoch 状态。</p>
+<p>默认在满足 <code>epoch % eval_interval == 0</code> 的轮次结束后验证。设置 <code>experiment.constants.update(eval_unit="step", eval_interval=500)</code> 后，每完成 500 个同步训练步就验证一次。步数跨 epoch 累计，所有进程一起完成的一个训练步只计一次。仅 rank 0 执行验证并写入检查点，其他进程等待。正常结束或早停的最后一步只验证一次。指标改善时保存 <code>best.pth</code>，每次评估保存 <code>last.pth</code>。文件包含未包装的普通模型权重。分布式加载器显式映射设备，要求权重键名和形状匹配。rank 0 在 DDP 同步前加载权重，其他机器无需访问该文件。此操作不会恢复优化器、调度器、随机数生成器或 epoch 状态。</p>
 <p>数据准备、初始化及主进程独有操作中的错误会传播到其他进程。损失为非有限值时，训练会在反向传播前中止。通信有超时限制，torchrun 会终止失败的任务。如果自定义方法停止参与集合通信，可能需要等待超时。默认支持固定进程组和 <code>--max-restarts=0</code>，尚未实现自动弹性恢复。</p></section>
 <section class="section"><h2>按机器监控与验证</h2><p>全局 rank 0 负责训练状态与进度。每台机器的本地 rank 0 在后台采集 NVML 检测到的所有 GPU 数据，无需集合通信。UUID 匹配会考虑 CUDA 可见性和设备顺序。面板保留空闲 GPU，并标明无法确认的分配关系和缺失读数。资源卡片按机器分组，训练进度只显示一次。仍支持旧版客户端。详见<a href="experiment-manager.html">上报数据与过期判定</a>。</p>
 <p>以下 Python 和前端测试命令需要本地测试套件，Git 仓库未包含这些文件。</p>

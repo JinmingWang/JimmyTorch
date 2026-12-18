@@ -105,12 +105,15 @@ export function JobEditor({ editor, close }: { editor: Editor; close(): void }) 
     const value = Object.hasOwn(draft, f.name) ? draft[f.name] : display(base);
     const set = (text: string) => setDraft({ ...draft, [f.name]: text });
     const number = f.kind === "int" || f.kind === "float";
+    const choices = f.choices ?? (f.kind === "bool" ? [true, false] : null);
     const props = { value, required: f.required && !f.nullable && !(saving && ["comments", "dir_name", "run_name"].includes(f.name)), "aria-label": f.name };
     return <label className={"queue-field" + (f.name === "comments" ? " wide" : "")} key={f.name}>
       <span>{f.name}{props.required && <b> *</b>}</span>
-      {f.kind === "bool" ? <select {...props} onChange={e => set(e.target.value)}>
+      {choices ? <select {...props} onChange={e => set(e.target.value)}>
         {(f.nullable || f.required) && <option value="">{f.nullable ? tr("Default") : tr("Choose…")}</option>}
-        <option value="true">True</option><option value="false">False</option>
+        {choices.map(v => <option key={String(v)} value={String(v)}>
+          {typeof v === "boolean" ? (v ? "True" : "False") : String(v)}
+        </option>)}
       </select> : f.name === "comments" ?
         <textarea {...props} rows={2} onChange={e => set(e.target.value)} /> :
         <input {...props} type={number ? "number" : "text"} step={f.kind === "int" ? 1 : "any"}

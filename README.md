@@ -74,7 +74,9 @@ print(queue)
 
 Use `dir_name` for Experiment jobs and the function's own parameter names for `queue.add`. For discovery, define one undecorated, synchronous top-level `train` with explicit keyword-compatible parameters. Use literal defaults or module constants defined above the function. Guard direct launches with `if __name__ == "__main__":`. Use `queue.register(train)` for other importable entries. In an embedded checkout, import `TrainingQueue` from `JimmyTorch.Training`.
 
-The trainer validates on the final epoch. A successful experiment also attempts a forward profile. Running `python main.py` separately tests the best checkpoint. Queued training leaves the test split untouched.
+Validation runs every epoch by default. For one long epoch, set `n_epochs=1, eval_unit="step", eval_interval=500` in [the experiment constants](docs/training.html#constants) or pass them to `main.train`. The trainer validates every 500 training batches and once at the final step, with no duplicate validation.
+
+A successful experiment also attempts a forward profile. Running `python main.py` separately tests the best checkpoint. Queued training leaves the test split untouched.
 
 [Python queue guide](docs/training.html#queue) · [Experiment configuration](docs/training.html#experiment-editor) · [Dashboard controls](docs/experiment-manager.html#queue)
 

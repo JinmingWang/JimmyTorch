@@ -74,7 +74,7 @@ self.model_cfg = DynamicConfig(MyModel, mixed_precision=False)
 self.train_set_cfg = DynamicConfig(MyDataset, set_name="train", batch_size=64, shuffle=True)
 self.eval_set_cfg = DynamicConfig(MyDataset, set_name="eval", batch_size=64, shuffle=False)
 self.test_set_cfg = DynamicConfig(MyDataset, set_name="test", batch_size=64, shuffle=False)
-self.constants = {"n_epochs": 50, "eval_interval": 5}
+self.constants = {"n_epochs": 50, "eval_unit": "epoch", "eval_interval": 5}
 
 # Optional project override
 self.optimizer_cfg.add(weight_decay=0.02)
@@ -166,7 +166,8 @@ queue.resume()</code></pre>
         <div class="table-wrap"><table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
           <tr><td><code>n_epochs</code></td><td><code>100</code></td><td>Maximum number of epochs.</td></tr>
           <tr><td><code>moving_avg</code></td><td><code>100</code></td><td>Window for reported training losses.</td></tr>
-          <tr><td><code>eval_interval</code></td><td><code>1</code></td><td>Evaluate at this interval (zero-based epochs) and on the final epoch, including normal early stopping.</td></tr>
+          <tr><td><code>eval_unit</code></td><td><code>"epoch"</code></td><td>Choose <code>"epoch"</code> or <code>"step"</code> to set the unit of the validation interval.</td></tr>
+          <tr><td><code>eval_interval</code></td><td><code>1</code></td><td>Positive integer. Epochs use zero-based indices, so an interval of 2 validates after epochs 1, 3, 5 and so on.</td></tr>
           <tr><td><code>early_stop_lr</code></td><td><code>0.0</code></td><td>Disabled by default. The SampleCNN template and main.train use 1e-6.</td></tr>
           <tr><td><code>save_dir</code></td><td><code>None</code></td><td>Base checkpoint directory; the run name is appended when supplied.</td></tr>
           <tr><td><code>log_dir</code></td><td><code>None</code></td><td>Base log directory; defaults to the resolved save directory.</td></tr>
@@ -174,6 +175,10 @@ queue.resume()</code></pre>
           <tr><td><code>enable_tensorboard</code></td><td><code>False</code></td><td>Create TensorBoard events alongside the SQLite run record.</td></tr>
         </tbody></table></div>
         <p>Additional <code>JimmyTrainer</code> options—including <code>progress_show_recent_steps</code>, <code>progress_refresh_interval</code>, and <code>progress_host</code>—can be added to <code>experiment.constants</code>.</p>
+        <h3>Validate during a long epoch</h3>
+        <pre><code>experiment.constants.update(n_epochs=1, eval_unit="step", eval_interval=500)</code></pre>
+        <p>With 1,200 training batches, validation runs at steps 500, 1,000 and 1,200. Each completed training batch counts as one step. The count continues across epochs. In step mode, an intermediate epoch boundary alone does not trigger validation. Learning-rate scheduling and early stopping still run at epoch boundaries.</p>
+        <p>In Training Queue, set these three fields in the Experiment column and optionally save a template. In Python, pass them in the <code>constants</code> dictionary to <code>queue.add_experiment()</code> or as named arguments to <code>main.train()</code>.</p>
       </section>
 
       <section class="section" aria-labelledby="loop"><h2 id="loop">Loop, scheduler, and checkpoint policy</h2>
@@ -182,10 +187,10 @@ queue.resume()</code></pre>
           <li>Returned training losses are smoothed for reporting with one <code>MovingAvg</code> per declared name.</li>
           <li>The scheduler's compatible <code>update</code> function receives the smoothed <code>Train/Main</code> value after each epoch.</li>
           <li>Evaluation calls <code>model.evalStep</code> for each validation batch and averages every declared evaluation loss.</li>
-          <li>On evaluation epochs, <code>best.pth</code> is updated when <code>Eval/Main</code> improves and <code>last.pth</code> is overwritten.</li>
+          <li>Every validation writes <code>last.pth</code> and updates <code>best.pth</code> when <code>Eval/Main</code> improves.</li>
           <li>Training stops early when <code>early_stop_lr &gt; 0</code> and the current learning rate falls below it.</li>
         </ul>
-        <div class="callout warning"><strong>Final checkpoints.</strong>The example trainers always evaluate the final epoch once, even when it falls between periodic evaluations. A normal finish writes the final weights to <code>last.pth</code>. Errors and interrupts can leave an earlier checkpoint.</div>
+        <div class="callout warning"><strong>Final checkpoints.</strong>The example trainers validate exactly once at the final step, including normal early stopping. If a periodic validation is due at that step, it also serves as the final validation. Errors and interrupts can leave an earlier checkpoint.</div>
       </section>
 
       <section class="section" aria-labelledby="resume"><h2 id="resume">Resume and test</h2>

@@ -1,4 +1,5 @@
 from .Trainer import DistributedJimmyTrainer
+from Training._evaluation import trainer_options
 from Training.ExperimentManager import ExperimentLogger, DEFAULT_SERVER_PORT
 from Training.ExperimentManager.model_profile import record_model_profile
 import torch
@@ -51,6 +52,7 @@ class DistributedJimmyExperiment:
             "n_epochs": 100,
             "moving_avg": 100,
             "eval_interval": 1,
+            "eval_unit": "epoch",
             "save_dir": None,
             "log_dir": None,
             "experiment_manager_server_port": DEFAULT_SERVER_PORT,
@@ -93,6 +95,7 @@ class DistributedJimmyExperiment:
                 str(self.lr_scheduler_cfg), self.constants, self.distributed_cfg, self.run_mode, checkpoint is not None))
             if any(signature != config_signatures[0] for signature in config_signatures):
                 raise ValueError("Experiment configurations must match on every rank")
+            trainer_kwargs = context.runAll(lambda: trainer_options(self.constants, self.trainer_type))
             if not issubclass(self.model_cfg.cls, DistributedJimmyModel):
                 raise TypeError("model_cfg.cls must inherit DistributedJimmyModel")
             if not issubclass(self.dataset_cfg.cls, DistributedJimmyDataset):
@@ -149,13 +152,11 @@ class DistributedJimmyExperiment:
                     "global_batch_size": train_set.batch_size * context.world_size,
                 })
             context.runPrimary(prepareRun)
-            trainer_kwargs = dict(self.constants)
             trainer_kwargs.update(train_set=train_set, eval_set=eval_set, model=model,
                                   lr_scheduler=lr_scheduler, save_dir=save_dir, log_dir=log_dir,
                                   exp_logger=exp_logger)
             trainer_kwargs.update(distributed_context=context,
                                   distributed_seed=self.distributed_cfg["seed"], run_id=run_id, topology=topology)
-            trainer_kwargs["progress_port"] = trainer_kwargs.pop("experiment_manager_server_port")
             trainer = context.runAll(lambda: self.trainer_type(**trainer_kwargs))
             trainer.start()
             if context.is_primary:

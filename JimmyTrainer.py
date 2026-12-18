@@ -1,7 +1,6 @@
 """The example training loop works identically in a queue worker and in direct calls."""
 
 import inspect
-import os
 from typing import Any, Optional
 
 import matplotlib.pyplot as plt
@@ -11,12 +10,12 @@ import torch
 from Datasets import DEVICE, JimmyDataset, MultiThreadLoader
 from Models import JimmyModel
 from Training import MovingAvg, TensorBoardManager
+from Training._evaluation import evaluation_due, validate_and_save, validate_eval_schedule
 from Training.ExperimentManager import (
     ExperimentLogger,
     ExperimentManagerClient,
     STATUS_DONE,
     STATUS_ERROR,
-    STATUS_EVALUATING,
     STATUS_TRAINING,
 )
 
@@ -40,13 +39,16 @@ class JimmyTrainer:
                  progress_host: str = "127.0.0.1",
                  progress_port: int = 9000,
                  exp_logger: Optional[ExperimentLogger] = None,
-                 enable_tensorboard: bool = False) -> None:
+                 enable_tensorboard: bool = False,
+                 eval_unit: str = "epoch") -> None:
         """Run trainStep on training batches and evalStep on validation batches.
 
         The experiment builds both datasets, initializes the model's optimizer
-        and passes in its scheduler. eval_interval counts epochs. The final
-        epoch is evaluated once, including normal learning-rate early stopping.
+        and passes in its scheduler. eval_interval counts epochs ("epoch")
+        or completed training batches across epochs ("step"). The final
+        step is evaluated once, including normal learning-rate early stopping.
         """
+        validate_eval_schedule(eval_unit, eval_interval)
         self.train_set = train_set
         self.eval_set = eval_set
         self.model = model
@@ -65,6 +67,7 @@ class JimmyTrainer:
         self.n_epochs = n_epochs
         self.moving_avg = moving_avg
         self.eval_interval = eval_interval
+        self.eval_unit = eval_unit
         self.early_stop_lr = early_stop_lr
         self.progress_show_recent_steps = progress_show_recent_steps
         self.progress_refresh_interval = progress_refresh_interval
@@ -76,6 +79,8 @@ class JimmyTrainer:
 
     def start(self) -> None:
         """Train synchronously and save best.pth and last.pth on validation."""
+        if self.train_set.n_batches < 1 or self.eval_set.n_batches < 1:
+            raise ValueError("Training and validation must each produce at least one batch.")
         pm_log_tags = self.model.train_loss_names + ["LR"]
         tm_log_tags = self.model.train_loss_names + self.model.eval_loss_names + ["LR"]
 
@@ -113,7 +118,9 @@ class JimmyTrainer:
             if self.exp_logger is not None:
                 self.exp_logger.set_status(STATUS_TRAINING)
 
+            step = 0
             for epoch in range(self.n_epochs):
+                should_stop = False
                 loader = MultiThreadLoader(self.train_set, 3)
                 for i, data_dict in enumerate(loader):
                     requested_lr = pm.consume_learning_rate_request()
@@ -132,41 +139,21 @@ class JimmyTrainer:
                     # Update progress manager
                     pm.update(epoch, i, LR=self.model.lr, **loss_dict)
 
-                # Update tensorboard
-                if tm is not None:
-                    tm.log(pm.overall_progress, LR=self.model.lr, **loss_dict)
+                    step += 1
+                    epoch_end = i + 1 == len(loader)
+                    if epoch_end:
+                        if tm is not None:
+                            tm.log(step, LR=self.model.lr, **loss_dict)
+                        if self.exp_logger is not None:
+                            self.exp_logger.log_scalars(step, LR=self.model.lr, **loss_dict)
 
-                if self.exp_logger is not None:
-                    self.exp_logger.log_scalars(pm.overall_progress, LR=self.model.lr, **loss_dict)
+                        self.lr_scheduler.update(loss_dict["Train/Main"])
+                        pm.mark_learning_rate_applied(self.model.lr)
+                        should_stop = self.early_stop_lr > 0 and self.model.lr < self.early_stop_lr
 
-                # Update learning rate scheduler
-                self.lr_scheduler.update(loss_dict["Train/Main"])
-                pm.mark_learning_rate_applied(self.model.lr)
-
-                should_stop = self.early_stop_lr > 0 and self.model.lr < self.early_stop_lr
-                final_epoch = epoch + 1 == self.n_epochs or should_stop
-                if final_epoch or epoch % self.eval_interval == 0:
-                    if self.exp_logger is not None:
-                        self.exp_logger.set_status(STATUS_EVALUATING)
-                    pm.set_status(STATUS_EVALUATING)
-
-                    eval_losses = self.evaluate(self.eval_set, pm=pm, tm=tm)
-
-                    # Update tensorboard
-                    if tm is not None:
-                        tm.log(pm.overall_progress, **eval_losses)
-
-                    if self.exp_logger is not None:
-                        self.exp_logger.log_scalars(pm.overall_progress, **eval_losses)
-                        self.exp_logger.set_status(STATUS_TRAINING)
-                    pm.set_status(STATUS_TRAINING)
-
-                    # Determine the best model based on eval_losses["Eval/Main"]
-                    eval_loss = eval_losses["Eval/Main"]
-                    if eval_loss < best_loss:
-                        best_loss = eval_loss
-                        self.model.saveTo(os.path.join(self.save_dir, "best.pth"))
-                    self.model.saveTo(os.path.join(self.save_dir, f"last.pth"))
+                    if evaluation_due(self.eval_unit, self.eval_interval, epoch=epoch, step=step,
+                                      epoch_end=epoch_end, final_epoch=epoch + 1 == self.n_epochs or should_stop):
+                        best_loss = validate_and_save(self, pm, tm, best_loss)
 
                 # Early stopping based on learning rate threshold
                 if should_stop:

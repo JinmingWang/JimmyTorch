@@ -74,7 +74,9 @@ print(queue)
 
 Experiment 任务用 `dir_name` 指定目录。`queue.add` 按训练函数的参数名传值。要让面板自动发现入口，每个文件在顶层定义一个不带装饰器的同步 `train` 函数，逐一声明可按名称传入的参数。默认值使用字面量或在函数前定义的字面量常量。直接启动训练的代码放在 `if __name__ == "__main__":` 内。其他可导入的函数可用 `queue.register(train)` 注册。项目内嵌 JimmyTorch 时，从 `JimmyTorch.Training` 导入 `TrainingQueue`。
 
-示例 Trainer 会在最后一轮验证。训练成功后，实验会尝试执行前向性能分析。直接运行 `python main.py` 还会用最佳权重单独测试，队列中的示例训练不会读取测试集。
+示例 Trainer 默认每个 epoch 验证一次。大数据集只训练一轮时，可在[实验常量](docs/zh/training.html#constants)中设置 `n_epochs=1, eval_unit="step", eval_interval=500`，也可以将这三个参数传给 `main.train`。每完成 500 个训练 batch 就验证一次，最后一步也会验证，恰好到期时只执行一次。
+
+训练成功后，实验会尝试执行前向性能分析。直接运行 `python main.py` 还会用最佳权重单独测试，队列中的示例训练不会读取测试集。
 
 [Python 队列用法](docs/training.html#queue) · [实验配置约定](docs/training.html#experiment-editor) · [图形界面操作](docs/experiment-manager.html#queue)
 

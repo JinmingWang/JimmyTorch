@@ -48,6 +48,7 @@ python -m Training.ExperimentManager</code></pre>
 <section aria-labelledby="queue" class="section"><h2 id="queue">训练队列</h2>
 <p>面板默认展开<strong>当前训练</strong>。在本机访问时，点击右侧的<strong>训练队列</strong>即可滑入等待列表。角标仅统计等待中的任务。点击左侧的<strong>当前训练</strong>返回实时控制区。</p>
 <p>在可信项目的根目录，用项目的 Python 解释器启动面板。检测到<a href="training.html#experiment-editor">兼容的实验</a>后，点击<strong>添加训练</strong>会打开六列编辑器。第一列填写目录名、备注和常量。后五列分别选择优化器、模型、训练集、验证集与测试集。选择类后会载入对应参数和项目默认值。</p>
+<p>示例训练器的 <code>eval_unit</code> 下拉框可选 <code>epoch</code> 或 <code>step</code>。如果要在<a href="training.html#constants">一轮训练中多次验证</a>，选择 <code>step</code>，再用 <code>eval_interval</code> 指定两次验证之间的训练 batch 数。</p>
 <p>打开<strong>模板 → 新建模板</strong>，命名并保存可复用的配置。模板在训练任务字段的基础上增加<strong>模板名称</strong>。运行名称和备注可留空，提交时再填。在添加或编辑训练时选择<strong>另存为模板</strong>，只保存草稿，不提交或修改任务。在模板列表中，点击<strong>使用</strong>可预览新任务，点击<strong>编辑</strong>可修改配置或重命名，点击 × 可删除模板。添加训练时也可直接选择模板。</p>
 <figure class="guide-figure">
 <a href="../assets/images/experiment-manager/training-template.webp"><img alt="模板编辑器中选用了 SampleCNN 模型和 Adam 优化器，MNIST 训练集、验证集与测试集分别配置。" height="668" loading="lazy" src="../assets/images/experiment-manager/training-template.webp" width="1631"/></a>

@@ -205,7 +205,7 @@ def _defaults(init, names, port):
     for field in fields:
         if field["name"] in ("log_dir", "save_dir") and field["kind"] == "auto":
             field["kind"] = "str"
-    return configs, fields
+    return configs, calls.training_fields(fields)
 
 
 def _group(options, configured):

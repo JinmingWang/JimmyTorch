@@ -14,12 +14,14 @@ from JimmyTrainer import JimmyTrainer
 
 def train(run_name: str = "sample_cnn_baseline", *, n_epochs: int = 10,
           lr: float = 1e-5, batch_size: int = 64,
+          eval_interval: int = 1, eval_unit: str = "epoch",
           comments: str = "Training SampleCNN on MNIST") -> JimmyTrainer:
     """Train synchronously. Use queue.add(train, ...) to submit the same call."""
     experiment = JimmyExperiment(comments=comments, dir_name=run_name)
     experiment.optimizer_cfg.lr = lr
     experiment.train_set_cfg.batch_size = batch_size
-    experiment.constants.update(n_epochs=n_epochs, early_stop_lr=1e-6)
+    experiment.constants.update(n_epochs=n_epochs, eval_interval=eval_interval,
+                                eval_unit=eval_unit, early_stop_lr=1e-6)
     return experiment.start()
 
 
