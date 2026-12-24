@@ -7,8 +7,10 @@
 On localhost, select **Training Queue** on the right edge of **Current Training**.
 The badge counts waiting jobs. Open the queue to manage pending calls, then
 select **Current Training** on the left to return to live metrics and controls
-for the running job. **Terminal Log** opens the latest output. Queue dialogs keep the background page in place while the parameter columns scroll. Select a finished experiment in the run tree to inspect
-its log or queue another call with similar settings.
+for the running job. **Terminal Log** opens the latest output. Queue dialogs
+keep the background page in place while the parameter columns scroll.
+Double-click a queue job's run name in **Run Tree** to access **Training log**
+or **Queue similar**.
 
 Start the server in the trusted project root with the project's interpreter.
 **Add training** opens the [six-column Experiment editor](../../docs/training.html#experiment-editor)
@@ -89,12 +91,20 @@ changes invalidate the comparison and summary. Use **Refresh** after editing an
 old database outside the monitor. A refresh keeps the selection, markers, zoom
 and current comment draft. Save comments before switching runs.
 
-On desktop, **Run Tree** and **Run Info** stay in the sidebar and scroll
-independently. A new filter expands matching datasets and models. Use the
-arrows to fold them while searching. Clearing the filter restores the previous
-tree layout. Group checkboxes still affect the entire group.
+On desktop, **Run Tree** fills the pinned sidebar. Check the box on the right
+to plot a run. The box shows the run's marker while checked. A new filter
+expands matching datasets and models. Use the arrows to fold them while
+searching. Clearing the filter restores the previous tree layout. Group
+checkboxes still affect the entire group.
 
-Select a run to see its actions and **Comments**. The **Run Info** menu switches
+Click a name to select a run. Double-click it or press Enter to open **Run Info**
+beside the tree. The charts shift right to make room. The panel points to the
+selected run, matches the tree's height and scrolls independently. Click another
+name to switch runs. Press Esc or use the close button to dismiss the panel.
+On narrow touchscreens, tap a name to view details and close to return to the tree.
+
+**Run Info** contains the run's actions and **Comments**. Use **Star** to
+highlight the name in bold with a gold line in the tree. The menu switches
 between the training, validation and test sets, model, LR scheduler, **META**
 and **Other**. The selection carries over when you inspect another run.
 **META** shows wall-clock duration from creation to close, including any pause
@@ -108,7 +118,7 @@ and run in `curves.collapsedCards`. A curve's interactive zoom survives
 collapsing and restoring the card within the same dashboard session.
 
 Each run has a color and a marker shape shared by the tree, curve legends and
-scalar plots. Click the marker beside a run to choose either. **Auto** assigns
+scalar plots. Choose **Marker** in **Run Info** to change either. **Auto** assigns
 shapes across the full tree, giving similar colors different shapes where
 possible. Filtering and checking runs preserve those assignments. The dashboard
 saves manual choices in `tree.markers`. Hover over a run or a legend row to

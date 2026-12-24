@@ -64,7 +64,7 @@ python -m Training.ExperimentManager</code></pre>
 <ul>
 <li><strong>编辑</strong>会重新打开任务原有的编辑器并保留排队位置。调用函数时，展开<strong>可选参数</strong>即可覆盖默认值。点击<strong>复制</strong>可沿用之前的设置，为新运行填写新名称。</li>
 <li><strong>暂停</strong>会阻止后续任务启动。在<strong>当前训练</strong>中，点击<strong>终端日志</strong>查看输出，或点击<strong>停止</strong>中断队列任务并暂停后续启动。直接启动的训练无法在此停止。</li>
-<li>面板显示训练完成后，进程可能仍在进行性能分析。下一项任务会等该进程退出后再启动。任务启动后即离开等待列表。在运行树中选中对应实验，可打开<strong>训练日志</strong>或<strong>创建相似任务</strong>。日志窗口显示最后 64 KiB 的内容。</li>
+<li>面板显示训练完成后，进程可能仍在进行性能分析。下一项任务会等该进程退出后再启动。任务启动后即离开等待列表。在运行树中双击对应的运行名称，可打开<strong>训练日志</strong>或<strong>创建相似任务</strong>。日志窗口显示最后 64 KiB 的内容。</li>
 <li>Python 和其他标签页的更改会自动显示。编辑期间如队列发生变化，请核对当前任务后重试。关闭面板后，队列工作进程仍会继续运行。</li>
 </ul>
 <p>工作进程崩溃后，仍在运行的训练进程会继续持有锁。请等它退出，检查中断记录，再点击<strong>继续</strong>处理待运行任务。失败或中断的任务不会自动重试。</p>
@@ -73,11 +73,12 @@ python -m Training.ExperimentManager</code></pre>
 <h3>在运行树中选择记录</h3>
 <div class="guide-detail">
 <figure class="guide-figure">
-<a href="../assets/images/experiment-manager/run-tree.webp"><img alt="MNIST 运行树中已勾选 baseline 和 lower-rate，baseline 行高亮。" height="384" loading="lazy" src="../assets/images/experiment-manager/run-tree.webp" width="520"/></a>
-<figcaption>两次运行已勾选，图表会显示两条曲线。高亮行对应 <strong>baseline</strong> 的摘要。</figcaption>
+<a href="../assets/images/experiment-manager/run-tree.webp"><img alt="MNIST 运行树中已勾选 baseline 和 lower-rate，选中了 baseline，收藏了 lower-rate。" height="448" loading="lazy" src="../assets/images/experiment-manager/run-tree.webp" width="520"/></a>
+<figcaption>图表会显示两条曲线。浅青色底表示当前选中的是 <strong>baseline</strong>，金色短线表示已收藏 <strong>lower-rate</strong>。</figcaption>
 </figure>
-<div><p>展开数据集和模型，勾选需要绘图的运行。点击运行旁的标记可调整颜色或形状。用星标收藏运行，或通过筛选快速查找。</p>
-<p>点击运行名称查看备注、超参数、状态、时间戳和运行目录。如果已保存模型描述，可在摘要中点击<strong>模型架构</strong>浏览模块图。</p></div>
+<div><p>在桌面端，<strong>运行树</strong>占满固定的左侧栏。展开数据集和模型，或按名称筛选。勾选运行右侧的方框即可绘图，框内会显示对应的曲线标记。</p>
+<p>单击名称选中运行，双击或按回车键在树的右侧打开<strong>运行详情</strong>，图表会向右移动。单击其他名称可切换运行。按 Esc 或点击关闭按钮收起面板。在窄屏触控设备上，轻点名称查看详情，关闭面板即可回到运行树。</p>
+<p>在<strong>运行详情</strong>中查看备注、超参数、状态、时间戳和运行目录。点击<strong>标记</strong>调整颜色或形状。点击<strong>添加星标</strong>后，树中的运行名称会加粗，左侧显示金色短线。如果已保存模型描述，点击<strong>模型架构</strong>可浏览模块图。</p></div>
 </div>
 <h3>查看曲线</h3>
 <figure class="guide-figure">

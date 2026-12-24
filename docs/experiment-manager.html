@@ -67,7 +67,7 @@ python -m Training.ExperimentManager</code></pre>
         <ul>
           <li><strong>Edit</strong> reopens the job's original editor and keeps its queue position. For function calls, expand <strong>Optional parameters</strong> to override defaults. Use <strong>Duplicate</strong> to start from earlier settings and give the new run a fresh name.</li>
           <li><strong>Pause</strong> holds future launches. In <strong>Current Training</strong>, use <strong>Terminal Log</strong> to inspect output or <strong>Stop</strong> to interrupt a queue job and pause future launches. A direct training run cannot be stopped here.</li>
-          <li>A job can still be profiling after the training panel reports completion. The next launch waits for process exit. Jobs leave the waiting list when they start. Select their experiment in the run tree to open <strong>Training log</strong> or <strong>Queue similar</strong>. The log viewer shows the last 64 KiB.</li>
+          <li>A job can still be profiling after the training panel reports completion. The next launch waits for process exit. Jobs leave the waiting list when they start. Double-click the job’s run name in the tree to access <strong>Training log</strong> or <strong>Queue similar</strong>. The log viewer shows the last 64 KiB.</li>
           <li>Changes from Python and other tabs appear automatically. If the queue changes during an edit, review the current job before retrying. The worker continues when the dashboard closes.</li>
         </ul>
         <p>After a worker crash, a surviving training process continues to hold its lock. Wait until it exits. Review interrupted attempts and use <strong>Resume</strong> to continue pending work. Failed and interrupted jobs are never retried automatically.</p>
@@ -77,11 +77,12 @@ python -m Training.ExperimentManager</code></pre>
         <h3>Choose runs in the tree</h3>
         <div class="guide-detail">
           <figure class="guide-figure">
-            <a href="assets/images/experiment-manager/run-tree.webp"><img src="assets/images/experiment-manager/run-tree.webp" width="520" height="384" loading="lazy" alt="MNIST run tree with baseline and lower-rate checked and the baseline row highlighted."></a>
-            <figcaption>Two runs contribute curves. The highlighted row opens the summary for <strong>baseline</strong>.</figcaption>
+            <a href="assets/images/experiment-manager/run-tree.webp"><img src="assets/images/experiment-manager/run-tree.webp" width="520" height="448" loading="lazy" alt="MNIST run tree with baseline and lower-rate checked, baseline selected and lower-rate starred."></a>
+            <figcaption>Both checked runs appear on the plot. The highlighted row shows the current selection, <strong>baseline</strong>. The gold line marks <strong>lower-rate</strong> as a favorite.</figcaption>
           </figure>
-          <div><p>Expand a dataset and model, then check the runs you want to plot. Select the marker beside a run to change its color or shape. Use the star to mark a run or the filter to find it again.</p>
-          <p>Click a run’s name to inspect its comments, hyperparameters, status, timestamps, and run directory. Choose <strong>Architecture</strong> in the summary to explore its module diagram when a model description is available.</p></div>
+          <div><p>On desktop, <strong>Run Tree</strong> fills the pinned sidebar. Expand a dataset and model or filter by name. Check the box on the right to plot a run. Its marker appears in the box.</p>
+          <p>Click a name to select a run. Double-click it or press Enter to open <strong>Run Info</strong> beside the tree. The charts shift right to make room. Click another name to switch runs. Press Esc or use the close button to dismiss the panel. On narrow touchscreens, tap a name to view details and close the panel to return to the tree.</p>
+          <p>In <strong>Run Info</strong>, inspect comments, hyperparameters, status, timestamps and the run directory. Choose <strong>Marker</strong> to change the color or shape. <strong>Star</strong> highlights the name in bold with a gold line in the tree. If a model description is available, choose <strong>Architecture</strong> to explore its module diagram.</p></div>
         </div>
         <h3>Read the curves</h3>
         <figure class="guide-figure">

@@ -1,9 +1,7 @@
 import { useLanguage } from "../../language";
-import { attempt } from "../../state/saves";
-import { useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { RunNode, TreeResponse } from "../../api/rest";
-import { setColor, setStarred } from "../../api/rest";
 import {
   iterRuns,
   parseKey,
@@ -12,14 +10,16 @@ import {
   useUIStore,
 } from "../../state/uiStore";
 import { useLiveStore } from "../../state/liveStore";
-import { markers, selectRunStyles } from "../../state/runMarkers";
-import { ColorCircle } from "./ColorCircle";
+import { selectRunStyles, type RunStyle } from "../../state/runMarkers";
+import { RunMarker } from "../RunMarker";
 import { useRunHighlight } from "../runHighlight";
 
 interface Props {
   tree: TreeResponse | null;
   reveal?: { key: string } | null;
   onSelectRun?: (key: string) => void;
+  onOpenInfo: () => void;
+  infoPointer: RefObject<HTMLSpanElement> | null;
 }
 
 type CheckState = "unchecked" | "partial" | "checked";
@@ -68,6 +68,7 @@ export function treeViewReducer(state: TreeViewState, action: TreeViewAction): T
 }
 
 interface RunTooltip {
+  name: string;
   createdAt: number | null;
   x: number;
   y: number;
@@ -92,13 +93,11 @@ function computeGroupState(memberKeys: string[], checked: Set<string>): CheckSta
   return "partial";
 }
 
-export function TreeView({ tree, reveal, onSelectRun }: Props) {
+export function TreeView({ tree, reveal, onSelectRun, onOpenInfo, infoPointer }: Props) {
   const { tr, zh } = useLanguage();
   const selectedKey = useUIStore((s) => s.selectedKey);
   const checkedKeys = useUIStore((s) => s.checkedKeys);
   const styles = useUIStore(selectRunStyles);
-  const overrides = useUIStore((s) => s.markerOverrides);
-  const setRunMarker = useUIStore((s) => s.setRunMarker);
   const select = useUIStore((s) => s.select);
   const setChecked = useUIStore((s) => s.setChecked);
   const toggleChecked = useUIStore((s) => s.toggleChecked);
@@ -111,6 +110,35 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
   const highlight = useRunHighlight();
 
   const root = useRef<HTMLDivElement>(null);
+  // The pointer belongs to the neighboring pane, outside the scrolling list.
+  // Measure only the selected row and avoid rendering the tree on each scroll.
+  useLayoutEffect(() => {
+    const tip = infoPointer?.current;
+    const pane = tip?.parentElement;
+    const list = root.current;
+    const scroller = list?.closest(".manage-tree");
+    const filter = list?.querySelector(".tree-filter");
+    const row = list?.querySelector(".tree-run.selected");
+    if (!tip || !pane || !list || !scroller || !filter || !row) return;
+    const align = () => {
+      const rect = row.getBoundingClientRect();
+      const center = rect.top + rect.height / 2;
+      const panel = pane.getBoundingClientRect();
+      tip.hidden = !rect.height || center < filter.getBoundingClientRect().bottom ||
+        center > scroller.getBoundingClientRect().bottom || center > panel.bottom - 14;
+      if (!tip.hidden) tip.style.top = `${center - panel.top}px`;
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    for (const el of [scroller, list, filter, row, pane]) observer.observe(el);
+    scroller.addEventListener("scroll", align);
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener("scroll", align);
+      tip.hidden = true;
+    };
+  }, [infoPointer, selectedKey, tree, view]);
+
   useLayoutEffect(() => {
     if (!reveal) return;
     dispatch({ type: "reveal", key: reveal.key });
@@ -179,7 +207,6 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
             <li key={dataset} className="tree-node tree-dataset">
               <NodeRow
                 label={dataset}
-                depth={0}
                 collapsed={datasetCollapsed}
                 checkState={dsState}
                 onCheck={() => setChecked(dsRuns, dsState !== "checked")}
@@ -198,7 +225,6 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
                     <li key={model} className="tree-node tree-model">
                       <NodeRow
                         label={model}
-                        depth={1}
                         collapsed={modelCollapsed}
                         checkState={mState}
                         onCheck={() => setChecked(mRuns, mState !== "checked")}
@@ -218,51 +244,32 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
                             liveStatus !== "error";
                           return (
                             <li key={runName} {...highlight(key)}
-                              className={`tree-node tree-run${isSelected ? " selected" : ""}${isLive ? " live" : ""}`}>
-                              <div
-                                className="tree-row tree-row-leaf"
-                                style={{ paddingLeft: `${2 * 20}px` }}
-                                onClick={() => { select(key); onSelectRun?.(key); }}
-                                onMouseMove={(event) => {
-                                  const target = event.target as Element;
-                                  setRunTooltip(target.closest(".color-circle-wrap, .color-picker-popover")
-                                    ? null : { createdAt: node.created_at, x: event.clientX, y: event.clientY });
-                                }}
-                                onMouseLeave={() => setRunTooltip(null)}
-                              >
-                                <input
-                                  type="checkbox"
-                                  aria-label={runName}
-                                  checked={checkedKeys.has(key)}
-                                  onChange={(e) => {
-                                    e.stopPropagation();
-                                    toggleChecked(key);
-                                  }}
-                                  onClick={(e) => e.stopPropagation()}
-                                />
-                                <span className="tree-label">
-                                  {runName}
-                                </span>
+                              className={`tree-node tree-run${isSelected ? " selected" : ""}${isLive ? " live" : ""}${node.starred ? " starred" : ""}`}>
+                              <div className="tree-row tree-row-leaf">
                                 <button
                                   type="button"
-                                  className={`tree-star-btn${node.starred ? " on" : ""}`}
-                                  title={node.starred ? tr("Unstar") : tr("Star")}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void attempt(() => setStarred(dataset, model, runName, !node.starred));
+                                  className="tree-run-name"
+                                  aria-current={isSelected}
+                                  aria-controls="run-info"
+                                  aria-expanded={isSelected && !!infoPointer}
+                                  aria-label={[runName, node.starred && tr("Starred"), isLive && tr("Training")].filter(Boolean).join(", ")}
+                                  onClick={e => {
+                                    select(key);
+                                    onSelectRun?.(key);
+                                    setRunTooltip(null);
+                                    // Native keyboard activation has no click count.
+                                    if (!e.detail || (e.nativeEvent as PointerEvent).pointerType === "touch") onOpenInfo();
                                   }}
+                                  onDoubleClick={onOpenInfo}
+                                  onMouseMove={e => setRunTooltip({
+                                    name: runName, createdAt: node.created_at, x: e.clientX, y: e.clientY,
+                                  })}
+                                  onMouseLeave={() => setRunTooltip(null)}
                                 >
-                                  {node.starred ? "★" : "☆"}
+                                  <span className="tree-label">{runName}</span>
                                 </button>
-                                <ColorCircle
-                                  {...styles.get(key)!}
-                                  runName={runName}
-                                  automatic={!markers.includes(overrides[key])}
-                                  onMarkerChange={(marker) => setRunMarker(key, marker)}
-                                  onChange={(c) => {
-                                    void attempt(() => setColor(dataset, model, runName, c));
-                                  }}
-                                />
+                                <PlotCheck label={runName} state={checkedKeys.has(key) ? "checked" : "unchecked"}
+                                  style={styles.get(key)} onCheck={() => toggleChecked(key)} />
                               </div>
                             </li>
                           );
@@ -276,12 +283,12 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
           );
         })}
       </ul>
-      {runTooltip && <RunStartTooltip tooltip={runTooltip} />}
+      {runTooltip && <RunStartTooltip tooltip={runTooltip} showHint={!infoPointer} />}
     </div>
   );
 }
 
-function RunStartTooltip({ tooltip }: { tooltip: RunTooltip }) {
+function RunStartTooltip({ tooltip, showHint }: { tooltip: RunTooltip; showHint: boolean }) {
   const { tr } = useLanguage();
   const date = tooltip.createdAt == null
     ? tr("Start date unavailable")
@@ -289,48 +296,63 @@ function RunStartTooltip({ tooltip }: { tooltip: RunTooltip }) {
   const time = tooltip.createdAt == null
     ? tr("Start time unavailable")
     : new Date(tooltip.createdAt * 1000).toLocaleTimeString();
-  const left = Math.min(tooltip.x + 14, window.innerWidth - 190);
-  const top = Math.min(tooltip.y + 16, window.innerHeight - 64);
+  const left = Math.min(tooltip.x + 14, window.innerWidth - 280);
+  const top = Math.min(tooltip.y + 16, window.innerHeight - 88);
 
   return createPortal(
     <div className="tree-run-tooltip" style={{ left: Math.max(8, left), top: Math.max(8, top) }} role="tooltip">
-      <div>{date}</div>
-      <div>{time}</div>
+      <strong>{tooltip.name}</strong>
+      <div>{date} · {time}</div>
+      {showHint && <div className="tree-tooltip-hint">{tr("Double-click to open Run Info")}</div>}
     </div>,
     document.body,
   );
 }
 
+function PlotCheck({ label, state, style, onCheck }: {
+  label: string;
+  state: CheckState;
+  style?: RunStyle;
+  onCheck: () => void;
+}) {
+  const checked = state === "checked";
+  return (
+    <label className="tree-check">
+      <input type="checkbox" aria-label={label} checked={checked} onChange={onCheck}
+        ref={el => { if (el) el.indeterminate = state === "partial"; }} />
+      <span className="tree-check-box" aria-hidden="true" style={{ color: checked ? style?.color : undefined }}>
+        {checked && style ? <RunMarker {...style} size={12} /> : state !== "unchecked" && (
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <path d={checked ? "M2 6l2.7 2.8L10 3" : "M2.5 6H9.5"} />
+          </svg>
+        )}
+      </span>
+    </label>
+  );
+}
+
 function NodeRow({
   label,
-  depth,
   collapsed,
   checkState,
   onCheck,
   onToggle,
 }: {
   label: string;
-  depth: number;
   collapsed: boolean;
   checkState: CheckState;
   onCheck: () => void;
   onToggle: () => void;
 }) {
   return (
-    <div className="tree-row tree-row-group" style={{ paddingLeft: `${depth * 20}px` }}>
-      <input
-        type="checkbox"
-        aria-label={label}
-        checked={checkState === "checked"}
-        ref={(el) => {
-          if (el) el.indeterminate = checkState === "partial";
-        }}
-        onChange={onCheck}
-      />
+    <div className="tree-row tree-row-group">
       <button type="button" className="tree-group-toggle" aria-expanded={!collapsed} onClick={onToggle}>
-        <span className="tree-caret" aria-hidden="true">{collapsed ? "▸" : "▾"}</span>
-        <span className="tree-label tree-label-group">{label}</span>
+        <svg className="tree-caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M4 2.5 7.5 6 4 9.5" stroke="currentColor" fill="none" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className="tree-label tree-label-group" title={label}>{label}</span>
       </button>
+      <PlotCheck label={label} state={checkState} onCheck={onCheck} />
     </div>
   );
 }

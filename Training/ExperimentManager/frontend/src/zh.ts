@@ -27,7 +27,9 @@ export const chinese = {
   "Experiment Management": "实验管理",
   "Expand run panels": "展开运行面板",
   "Collapse run panels": "收起运行面板",
-  "Run Tree & Run Info": "运行树与运行详情",
+  "Run Tree": "运行树",
+  "Close Run Info": "关闭运行详情",
+  "Double-click to open Run Info": "双击查看运行详情",
 
   // Training and device telemetry
   "Current training": "当前训练",
@@ -207,6 +209,7 @@ export const chinese = {
   "Comments": "备注",
   "Hyperparameters": "超参数",
   "Run Info": "运行详情",
+  "Section": "分类",
   "LR Scheduler": "学习率调度器",
   "META": "元数据",
   "Other": "其他",

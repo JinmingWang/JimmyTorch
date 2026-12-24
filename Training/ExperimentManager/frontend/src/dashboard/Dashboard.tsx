@@ -3,7 +3,7 @@ import { useLanguage } from "../language";
 import { TrainingPanels } from "./TrainingPanels";
 import { usePollRuns } from "../state/runData";
 import { attempt } from "../state/saves";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { Comparison } from "../comparison/Comparison";
 import { useLiveStore } from "../state/liveStore";
@@ -30,6 +30,29 @@ export function Dashboard({ comparison = false }: { comparison?: boolean }) {
   const [highlighted, setHighlighted] = useState(selectedKey);
   const [reveal, setReveal] = useState<{ key: string } | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const treePane = useRef<HTMLDivElement>(null);
+  const pointer = useRef<HTMLSpanElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const showInfo = infoOpen && !!selectedKey && !sidebarCollapsed;
+
+  useEffect(() => {
+    if (!selectedKey) setInfoOpen(false);
+  }, [selectedKey]);
+
+  useEffect(() => {
+    if (showInfo) closeButton.current?.focus({ preventScroll: true });
+  }, [showInfo]);
+
+  function closeInfo() {
+    setInfoOpen(false);
+    requestAnimationFrame(() => {
+      const tree = treePane.current;
+      const target = tree?.querySelector<HTMLElement>(".tree-run.selected .tree-run-name")
+        ?? tree?.querySelector("input[type=search]");
+      target?.focus({ preventScroll: true });
+    });
+  }
 
   useEffect(() => {
     void attempt(loadTree);
@@ -43,6 +66,7 @@ export function Dashboard({ comparison = false }: { comparison?: boolean }) {
     const run = params.get("run");
     if (dataset && model && run) {
       select(keyOf({ dataset, model, run_name: run }));
+      setInfoOpen(true);
     }
   }, [select]);
 
@@ -74,31 +98,49 @@ export function Dashboard({ comparison = false }: { comparison?: boolean }) {
       {!comparison && <TrainingPanels />}
       <section className="section section-manage">
         {!comparison && <h2 className="section-heading">{tr("Experiment Management")}</h2>}
-        <div className={`manage-layout${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
-          <aside className={`manage-sidebar${sidebarCollapsed ? " is-collapsed" : ""}`}>
-            <button
-              type="button"
-              className="manage-pane-toggle"
-              aria-expanded={!sidebarCollapsed}
-              onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-              title={sidebarCollapsed ? tr("Expand run panels") : tr("Collapse run panels")}
-              aria-label={sidebarCollapsed ? tr("Expand run panels") : tr("Collapse run panels")}
-            >
-              <span className="manage-pane-toggle-label">{tr("Run Tree & Run Info")}</span>
-              <span className="manage-pane-toggle-icon" aria-hidden="true">{sidebarCollapsed ? "›" : "‹"}</span>
-            </button>
-            <div className="manage-tree" hidden={sidebarCollapsed}>
-              <TreeView tree={tree} reveal={comparison ? reveal : null} onSelectRun={comparison ? setHighlighted : undefined} />
+        <div className={`manage-layout${showInfo ? " info-open" : ""}`}>
+          <aside className={`manage-sidebar${sidebarCollapsed ? " is-collapsed" : ""}`}
+            onKeyDown={e => {
+              // Dialogs rendered in portals handle their own keyboard events.
+              if (showInfo && e.key === "Escape" && !e.defaultPrevented && e.currentTarget.contains(e.target as Node)) {
+                closeInfo();
+              }
+            }}>
+            <div className="manage-pane tree-pane" ref={treePane}>
+              <button
+                type="button"
+                className="manage-pane-toggle"
+                aria-expanded={!sidebarCollapsed}
+                onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+                title={sidebarCollapsed ? tr("Expand run panels") : tr("Collapse run panels")}
+                aria-label={sidebarCollapsed ? tr("Expand run panels") : tr("Collapse run panels")}
+              >
+                <span className="manage-pane-toggle-label">{tr("Run Tree")}</span>
+                <span className="manage-pane-toggle-icon" aria-hidden="true">{sidebarCollapsed ? "›" : "‹"}</span>
+              </button>
+              <div className="manage-tree" hidden={sidebarCollapsed}>
+                <TreeView tree={tree} reveal={comparison ? reveal : null} onSelectRun={comparison ? setHighlighted : undefined}
+                  onOpenInfo={() => setInfoOpen(true)} infoPointer={showInfo ? pointer : null} />
+              </div>
             </div>
-            <div className="manage-summary" hidden={sidebarCollapsed}>
-              <SummaryPanel />
-            </div>
+            <section className="manage-pane info-pane" id="run-info" hidden={!showInfo} aria-label={tr("Run Info")}>
+              <span className="info-pointer" ref={pointer} aria-hidden="true" hidden />
+              <button type="button" className="manage-info-close" ref={closeButton}
+                onClick={closeInfo} aria-label={tr("Close Run Info")} title={tr("Close Run Info")}>
+                <span>{tr("Run Info")}</span>
+                <span className="manage-pane-toggle-icon" aria-hidden="true">×</span>
+              </button>
+              <div className="manage-summary">
+                <SummaryPanel open={showInfo} />
+              </div>
+            </section>
           </aside>
           {comparison ? (
             <Comparison highlighted={highlighted === selectedKey ? highlighted : null} onClear={() => setHighlighted(null)} onPick={(key) => {
               setHighlighted(key);
               select(key);
               setSidebarCollapsed(false);
+              setInfoOpen(true);
               setReveal({ key });
             }} />
           ) : <div className="manage-curves"><CurveGrid /></div>}

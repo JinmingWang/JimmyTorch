@@ -34,6 +34,7 @@
 .comparison-toolbar h1 { margin: 0; color: var(--text-strong); font-size: 1.4rem; letter-spacing: -.035em; }
 .comparison-count { color: var(--text-dim); font-size: .82rem; margin-top: .2rem; }
 .comparison-axes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; padding: .35rem 1.4rem 1rem; }
+.info-open .comparison-axes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .axis-picker { margin: 0; display: flex; flex-wrap: wrap; gap: .35rem; min-width: 0; border: 1px solid var(--border); border-radius: 7px; padding: .5rem; }
 .axis-picker legend { color: var(--text-dim); font-weight: 650; font-size: .75rem; padding: 0 .25rem; }
 .axis-picker select { flex: 1 1 auto; width: auto; min-width: 0; max-width: 100%; font-size: .81rem; }

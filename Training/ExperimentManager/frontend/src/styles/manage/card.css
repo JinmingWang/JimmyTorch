@@ -17,6 +17,12 @@
   min-width: 0;
 }
 
+/* Keep controls and the legend usable when Run Info takes up a column. */
+.info-open .curve-grid { container-type: inline-size; }
+@container (max-width: 48rem) {
+  .info-open .curve-grid > .curve-card { flex-basis: 100%; }
+}
+
 /* Inline expand: card takes the full width of the curve grid section. */
 .curve-card.expanded {
   flex-basis: 100%;

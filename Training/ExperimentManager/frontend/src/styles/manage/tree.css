@@ -1,7 +1,11 @@
 /* ---- Tree view ---- */
 
 .manage-tree { scroll-padding-top: 3rem; }
-.tree-view { font-size: 0.85rem; }
+.tree-view {
+  --indent: 15px;
+  --row-height: 34px;
+  font-size: .85rem;
+}
 
 .tree-filter {
   position: sticky;
@@ -26,6 +30,7 @@
 }
 
 .tree-count {
+  white-space: nowrap;
   color: var(--text-dim);
   font-family: var(--font-mono);
   font-size: 0.7rem;
@@ -47,42 +52,65 @@
 
 .tree-row {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.3rem 0.4rem;
+  height: var(--row-height);
   border-radius: 6px;
-  cursor: pointer;
   user-select: none;
 }
 
-.tree-row:hover, .tree-row:focus-within { background: var(--bg-3); }
+.tree-row:hover, .tree-row:has(:focus-visible) { background: var(--bg-3); }
 
 .tree-row-group {
   color: var(--text-strong);
   font-weight: 600;
-  padding-block: 0;
-  cursor: default;
 }
 
-.tree-group-toggle {
+.tree-group-toggle, .tree-run-name {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.3rem 0;
+  padding: 0 0 0 4px;
   background: transparent;
   border: 0;
+  border-radius: 5px;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .tree-caret {
-  flex: 0 0 0.8rem;
-  color: var(--cyan);
-  text-align: center;
+  flex: none;
+  color: var(--text-dim);
+}
+.tree-group-toggle[aria-expanded=true] .tree-caret { transform: rotate(90deg); }
+.tree-model > .tree-row .tree-group-toggle { padding-left: calc(4px + var(--indent)); font-size: .81rem; }
+
+.tree-run-name {
+  position: relative;
+  padding-left: calc(2 * var(--indent) + 6px);
+  font: .81rem var(--font-mono);
+}
+.tree-run-name::before {
+  content: "";
+  position: absolute;
+  left: calc(2 * var(--indent) - 4px);
+  inset-block: 0;
+  width: 1px;
+  background: var(--border);
+}
+.tree-run.starred .tree-run-name {
+  color: color-mix(in srgb, var(--yellow) 65%, var(--text-strong));
+  font-weight: 600;
+}
+.tree-run.starred .tree-run-name::before {
+  width: 3px;
+  margin-left: -1px;
+  inset-block: 23%;
+  border-radius: 2px;
+  background: var(--yellow);
 }
 
 .tree-label {
@@ -94,18 +122,30 @@
 }
 
 .tree-node.selected > .tree-row {
-  background: rgba(85, 222, 208, 0.10);
-  outline: 1px solid rgba(85, 222, 208, 0.35);
+  background: color-mix(in srgb, var(--cyan) 16%, var(--bg-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan) 32%, transparent);
 }
 
 .tree-node.live > .tree-row {
   animation: livePulse 1.8s ease-in-out infinite;
 }
+.tree-node.live.selected > .tree-row { box-shadow: inset 0 0 0 1px var(--cyan); }
+
+@keyframes livePulse {
+  0%, 100% { background-color: color-mix(in srgb, var(--cyan) 6%, var(--bg-2)); }
+  50% { background-color: color-mix(in srgb, var(--cyan) 40%, var(--bg-2)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tree-node.live > .tree-row {
+    animation: none;
+    background-color: color-mix(in srgb, var(--cyan) 28%, var(--bg-2));
+  }
+}
 
 .tree-run-tooltip {
   position: fixed;
   z-index: 1000;
-  min-width: 150px;
+  max-width: min(268px, 95vw);
   padding: 0.35rem 0.5rem;
   pointer-events: none;
   background: var(--bg-1);
@@ -116,31 +156,49 @@
   font-family: var(--font-mono);
   font-size: 0.72rem;
   line-height: 1.4;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
+.tree-tooltip-hint { color: var(--text-dim); margin-top: .15rem; font-family: var(--font); }
 
-@keyframes livePulse {
-  0%, 100% { background: rgba(85, 222, 208, 0.08); }
-  50% { background: rgba(85, 222, 208, 0.22); }
+.tree-check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--row-height);
 }
-
-.tree-star {
-  color: var(--yellow);
-  margin-left: 0.25rem;
-}
-
-.tree-star-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-dim);
+.tree-check input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
   cursor: pointer;
-  font-size: 0.95rem;
-  padding: 0.15rem 0.35rem;
-  border-radius: 4px;
 }
-.tree-star-btn:hover { background: var(--bg-3); color: var(--yellow); }
-.tree-star-btn.on { color: var(--yellow); }
-
-.tree-row > input,
-.tree-star-btn,
-.color-circle-wrap { flex: none; }
+.tree-check-box {
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 1px solid color-mix(in srgb, var(--text-dim) 70%, var(--border));
+  border-radius: 4px;
+  color: var(--cyan);
+}
+.tree-check input:is(:checked, :indeterminate) + .tree-check-box {
+  border-color: color-mix(in srgb, currentColor 78%, var(--text-strong));
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.tree-check:hover .tree-check-box { outline: 1px solid var(--cyan); }
+.tree-check input:focus-visible + .tree-check-box, .tree-row button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .tree-view { --row-height: 44px; }
+  .tree-filter input { font-size: 1rem; }
+}
+@media (forced-colors: active) {
+  .tree-check input { opacity: 1; width: 18px; height: 18px; margin: auto; }
+  .tree-check-box { display: none; }
+}

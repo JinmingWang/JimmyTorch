@@ -27,7 +27,15 @@
   padding-bottom: 0.25rem;
   border-bottom: 1px solid var(--border);
 }
+.summary-run-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.2rem;
+}
 .summary-run-title {
+  min-width: 0;
   font-family: var(--font-mono);
   color: var(--text-strong);
   font-size: 1rem;

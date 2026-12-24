@@ -13,14 +13,19 @@ interface Props extends RunStyle {
   onChange: (c: string) => void;
 }
 
-export function ColorCircle({ color, marker, runName, automatic, onMarkerChange, onChange }: Props) {
+export function MarkerPicker({ color, marker, runName, automatic, onMarkerChange, onChange }: Props) {
   const { tr, zh } = useLanguage();
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
-  const [draft, setDraft] = useState(color);
+  const [draft, setDraft] = useState({ value: color, pending: false });
   const [position, setPosition] = useState({ left: 0, top: 0 });
+
+  const editColor = (value: string) => setDraft({ value, pending: true });
+  const close = useCallback(() => {
+    setOpen(false);
+    if (draft.pending && draft.value !== color) onChange(draft.value);
+  }, [draft, color, onChange]);
 
   const positionPopover = useCallback(() => {
     const button = buttonRef.current;
@@ -31,7 +36,7 @@ export function ColorCircle({ color, marker, runName, automatic, onMarkerChange,
     const popoverRect = popover.getBoundingClientRect();
     const viewportMargin = 8;
     const gap = 4;
-    let left = buttonRect.right - popoverRect.width;
+    const left = buttonRect.right - popoverRect.width;
     let top = buttonRect.bottom + gap;
 
     if (top + popoverRect.height > window.innerHeight - viewportMargin) {
@@ -39,39 +44,36 @@ export function ColorCircle({ color, marker, runName, automatic, onMarkerChange,
     }
 
     setPosition({
-      left: Math.min(
-        Math.max(viewportMargin, left),
-        window.innerWidth - popoverRect.width - viewportMargin,
-      ),
-      top: Math.min(
-        Math.max(viewportMargin, top),
-        window.innerHeight - popoverRect.height - viewportMargin,
-      ),
+      left: Math.max(viewportMargin, Math.min(left, window.innerWidth - popoverRect.width - viewportMargin)),
+      top: Math.max(viewportMargin, Math.min(top, window.innerHeight - popoverRect.height - viewportMargin)),
     });
   }, []);
 
   useEffect(() => {
     if (!open) return;
-    const onClickOutside = (e: MouseEvent) => {
+    const onClickOutside = (e: PointerEvent) => {
       const target = e.target as Node;
-      if (
-        ref.current &&
-        !ref.current.contains(target) &&
-        !popoverRef.current?.contains(target)
-      ) {
-        setOpen(false);
-        if (draft !== color) onChange(draft);
-      }
+      if (!buttonRef.current?.contains(target) && !popoverRef.current?.contains(target)) close();
     };
-    window.addEventListener("mousedown", onClickOutside);
-    return () => window.removeEventListener("mousedown", onClickOutside);
-  }, [open, draft, color, onChange]);
-
-  useEffect(() => setDraft(color), [color]);
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      buttonRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener("pointerdown", onClickOutside, true);
+    document.addEventListener("keydown", onEscape, true);
+    return () => {
+      document.removeEventListener("pointerdown", onClickOutside, true);
+      document.removeEventListener("keydown", onEscape, true);
+    };
+  }, [open, close]);
 
   useLayoutEffect(() => {
     if (!open) return;
     positionPopover();
+    popoverRef.current?.focus({ preventScroll: true });
     window.addEventListener("resize", positionPopover);
     window.addEventListener("scroll", positionPopover, true);
     return () => {
@@ -81,30 +83,33 @@ export function ColorCircle({ color, marker, runName, automatic, onMarkerChange,
   }, [open, positionPopover]);
 
   return (
-    <div className="color-circle-wrap" ref={ref}>
+    <>
       <button
         ref={buttonRef}
         type="button"
         className="color-circle-btn"
-        onClick={(e) => {
-          e.stopPropagation();
-          if (open && draft !== color) onChange(draft);
-          setOpen((v) => !v);
+        onClick={() => {
+          if (open) return close();
+          setDraft({ value: color, pending: false });
+          setOpen(true);
         }}
         aria-label={zh ? `设置 ${runName} 的颜色与标记，${tr(marker)}，${color}` : `Pick color and marker for ${runName}, ${marker}, ${color}`}
+        aria-haspopup="dialog"
         aria-expanded={open}
       >
-        <RunMarker color={color} marker={marker} size={16} />
+        <RunMarker color={open ? draft.value : color} marker={marker} size={14} />
+        {tr("Marker")}
       </button>
       {open && createPortal(
         <div
           ref={popoverRef}
           className="color-picker-popover"
+          role="dialog"
+          aria-label={tr("Run marker")}
+          tabIndex={-1}
           style={position}
-          onClick={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
         >
-          <HexColorPicker color={draft} onChange={setDraft} />
+          <HexColorPicker color={draft.value} onChange={editColor} />
           <div className="color-picker-presets" aria-label={tr("Preset colors")}>
             {RUN_COLORS.map((preset) => (
               <button
@@ -115,7 +120,7 @@ export function ColorCircle({ color, marker, runName, automatic, onMarkerChange,
                 title={zh ? `使用 ${preset}` : `Use ${preset}`}
                 aria-label={zh ? `使用 ${preset}` : `Use ${preset}`}
                 onClick={() => {
-                  setDraft(preset);
+                  setDraft({ value: preset, pending: false });
                   onChange(preset);
                 }}
               />
@@ -125,8 +130,13 @@ export function ColorCircle({ color, marker, runName, automatic, onMarkerChange,
             <input
               type="text"
               aria-label={tr("Run color")}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              value={draft.value}
+              onChange={(e) => editColor(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                close();
+                buttonRef.current?.focus({ preventScroll: true });
+              }}
             />
           </div>
           <div className="marker-picker" role="group" aria-label={tr("Run marker")}>
@@ -139,7 +149,7 @@ export function ColorCircle({ color, marker, runName, automatic, onMarkerChange,
               {markers.map(shape => (
                 <button key={shape} type="button" title={tr(shape)} aria-label={tr(shape)}
                   aria-pressed={!automatic && shape === marker} onClick={() => onMarkerChange(shape)}>
-                  <RunMarker marker={shape} color={draft} size={16} />
+                  <RunMarker marker={shape} color={draft.value} size={16} />
                 </button>
               ))}
             </div>
@@ -147,6 +157,6 @@ export function ColorCircle({ color, marker, runName, automatic, onMarkerChange,
         </div>,
         document.body,
       )}
-    </div>
+    </>
   );
 }

@@ -9,10 +9,13 @@ import {
   getDeleteToken,
   openRunFolder,
   saveComments,
+  setColor,
   setStarred,
 } from "../../api/rest";
 import type { RunNode, RunSummary } from "../../api/rest";
+import { markers, selectRunStyles } from "../../state/runMarkers";
 import { findRun, parseKey, useUIStore } from "../../state/uiStore";
+import { MarkerPicker } from "./MarkerPicker";
 import { infoSections, parameterRows, runDuration, type InfoSection } from "./runInfo";
 
 function ProfileResult({ raw }: { raw?: string }) {
@@ -32,22 +35,25 @@ function ProfileResult({ raw }: { raw?: string }) {
   return null;
 }
 
-export function SummaryPanel() {
-  const { tr } = useLanguage();
+export function SummaryPanel({ open }: { open: boolean }) {
   const selectedKey = useUIStore((s) => s.selectedKey);
   const [section, setSection] = useState<InfoSection>("meta");
-  if (!selectedKey) return <div className="summary-empty">{tr("Select a run in the tree to see details.")}</div>;
-  return <Details key={selectedKey} selectedKey={selectedKey} section={section} onSection={setSection} />;
+  if (!selectedKey) return null;
+  return <Details key={selectedKey} open={open} selectedKey={selectedKey} section={section} onSection={setSection} />;
 }
 
-function Details({ selectedKey, section, onSection }: {
+function Details({ open, selectedKey, section, onSection }: {
+  open: boolean;
   selectedKey: string;
   section: InfoSection;
   onSection: (value: InfoSection) => void;
 }) {
   const { tr } = useLanguage();
   const revision = useRevision([selectedKey], true);
-  const node = useUIStore((s) => selectedKey && findRun(s.tree, selectedKey));
+  const node = useUIStore((s) => findRun(s.tree, selectedKey));
+  const style = useUIStore((s) => selectRunStyles(s).get(selectedKey));
+  const automatic = useUIStore((s) => !markers.includes(s.markerOverrides[selectedKey]));
+  const setRunMarker = useUIStore((s) => s.setRunMarker);
   const select = useUIStore((s) => s.select);
   const [summary, setSummary] = useState<RunSummary | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -56,7 +62,7 @@ function Details({ selectedKey, section, onSection }: {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const controls = useRef<HTMLDivElement>(null);
-  const loaded = summary !== null;
+  const loaded = open && summary !== null;
   useLayoutEffect(() => {
     const header = controls.current;
     const pane = header?.parentElement;
@@ -76,6 +82,7 @@ function Details({ selectedKey, section, onSection }: {
   }, [loaded, section]);
 
   useEffect(() => {
+    if (!open) return;
     setError(null);
 
     let cancelled = false;
@@ -91,8 +98,9 @@ function Details({ selectedKey, section, onSection }: {
       }
     })();
     return () => { cancelled = true; };
-  }, [selectedKey, revision]);
+  }, [open, selectedKey, revision]);
 
+  if (!open) return null;
   if (!summary) return <div className="summary-empty">{error ?? tr("Loading…")}</div>;
   const comments = draft ?? initialComments;
   const current = node || summary.node;
@@ -104,9 +112,17 @@ function Details({ selectedKey, section, onSection }: {
     <div className="summary-panel" ref={controls}>
       {error && <div role="alert">{error}</div>}
       <div className="summary-run">
-        <div className="summary-run-title" style={{borderLeft: current.color ? `4px solid ${current.color}` : undefined}}>
-          {k.run_name}
-          {current.starred && <span className="tree-star" title={tr("Starred")}>★</span>}
+        <div className="summary-run-heading">
+          <div className="summary-run-title">{k.run_name}</div>
+          {style && (
+            <MarkerPicker
+              {...style}
+              runName={k.run_name}
+              automatic={automatic}
+              onMarkerChange={(marker) => setRunMarker(selectedKey, marker)}
+              onChange={(color) => void attempt(() => setColor(k.dataset, k.model, k.run_name, color))}
+            />
+          )}
         </div>
         <div className="summary-run-sub">
           <span>{k.dataset}</span>
@@ -192,7 +208,7 @@ function Details({ selectedKey, section, onSection }: {
       </div>
 
       <label className="summary-section-header summary-picker">
-        {tr("Run Info")}
+        {tr("Section")}
         <select value={section} onChange={(e) => onSection(e.target.value as InfoSection)}>
           {Object.entries(infoSections).map(([key, name]) => (
             <option value={key} key={key}>{tr(name)}</option>
