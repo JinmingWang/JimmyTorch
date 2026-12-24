@@ -1,6 +1,6 @@
 import { useLanguage } from "../../language";
 import { attempt } from "../../state/saves";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RunNode, TreeResponse } from "../../api/rest";
 import { setColor, setStarred } from "../../api/rest";
@@ -8,6 +8,7 @@ import {
   iterRuns,
   parseKey,
   keyOf,
+  type RunKey,
   useUIStore,
 } from "../../state/uiStore";
 import { useLiveStore } from "../../state/liveStore";
@@ -22,6 +23,49 @@ interface Props {
 }
 
 type CheckState = "unchecked" | "partial" | "checked";
+
+interface TreeViewState {
+  query: string;
+  collapsed: Set<string>;
+  filteredCollapsed: Set<string>;
+}
+
+type TreeViewAction =
+  | { type: "filter"; query: string }
+  | { type: "toggle"; group: string }
+  | { type: "reveal"; key: string };
+
+const normalize = (query: string) => query.trim().toLowerCase();
+
+function matchesRun({ dataset, model, run_name }: RunKey, q: string) {
+  return [dataset, model, run_name].some(name => name.toLowerCase().includes(q));
+}
+
+// Each new search starts expanded, without losing the unfiltered tree layout.
+export function treeViewReducer(state: TreeViewState, action: TreeViewAction): TreeViewState {
+  const q = normalize(state.query);
+  if (action.type === "filter") {
+    return {
+      ...state, query: action.query,
+      filteredCollapsed: normalize(action.query) === q ? state.filteredCollapsed : new Set(),
+    };
+  }
+  if (action.type === "toggle") {
+    const field = q ? "filteredCollapsed" : "collapsed";
+    const next = new Set(state[field]);
+    if (!next.delete(action.group)) next.add(action.group);
+    return { ...state, [field]: next };
+  }
+
+  // Picking a comparison point only clears the filter if it hides the target.
+  const run = parseKey(action.key);
+  const keepFilter = q && matchesRun(run, q);
+  const field = keepFilter ? "filteredCollapsed" : "collapsed";
+  const next = new Set(state[field]);
+  next.delete(`dataset:${run.dataset}`);
+  next.delete(`model:${run.dataset}\u0000${run.model}`);
+  return { ...state, query: keepFilter ? state.query : "", [field]: next };
+}
 
 interface RunTooltip {
   createdAt: number | null;
@@ -60,38 +104,36 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
   const toggleChecked = useUIStore((s) => s.toggleChecked);
   const liveRun = useLiveStore((s) => s.wsState === "open" && s.snapshot?.connected ? s.snapshot.run : null);
   const liveStatus = useLiveStore((s) => s.snapshot?.status);
-  const [query, setQuery] = useState("");
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const [view, dispatch] = useReducer(treeViewReducer, {
+    query: "", collapsed: new Set<string>(), filteredCollapsed: new Set<string>(),
+  });
   const [runTooltip, setRunTooltip] = useState<RunTooltip | null>(null);
   const highlight = useRunHighlight();
 
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!reveal) return;
-    const { dataset, model, run_name } = parseKey(reveal.key);
-    setCollapsedGroups((groups) => {
-      const next = new Set(groups);
-      next.delete(`dataset:${dataset}`);
-      next.delete(`model:${dataset}\u0000${model}`);
-      return next;
-    });
-    setQuery((current) => [dataset, model, run_name].some(
-      (name) => name.toLowerCase().includes(current.trim().toLowerCase()),
-    ) ? current : "");
+    dispatch({ type: "reveal", key: reveal.key });
     const frame = requestAnimationFrame(() => {
       const panel = root.current?.closest(".manage-tree");
       const row = root.current?.querySelector(".tree-run.selected");
       if (panel && row) {
         const box = panel.getBoundingClientRect();
+        const top = panel.querySelector(".tree-filter")?.getBoundingClientRect().bottom ?? box.top;
         const item = row.getBoundingClientRect();
-        if (item.top < box.top) panel.scrollTop += item.top - box.top;
-        if (item.bottom > box.bottom) panel.scrollTop += item.bottom - box.bottom;
+        if (item.top < top) panel.scrollTop += item.top - top;
+        else if (item.bottom > box.bottom) panel.scrollTop += item.bottom - box.bottom;
       }
     });
     return () => cancelAnimationFrame(frame);
   }, [reveal]);
 
   const allRuns = useMemo(() => iterRuns(tree), [tree]);
+  const q = normalize(view.query);
+  const collapsedGroups = q ? view.filteredCollapsed : view.collapsed;
+  const matches = useMemo(() => q
+    ? new Set(allRuns.filter(run => matchesRun(run, q)).map(keyOf))
+    : null, [allRuns, q]);
 
   if (!tree || Object.keys(tree.datasets).length === 0) {
     return (
@@ -101,28 +143,26 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
     );
   }
 
-  const q = query.trim().toLowerCase();
-  const matches = (s: string) => !q || s.toLowerCase().includes(q);
-  const toggleGroup = (groupKey: string) => {
-    setCollapsedGroups((current) => {
-      const next = new Set(current);
-      if (next.has(groupKey)) next.delete(groupKey);
-      else next.add(groupKey);
-      return next;
-    });
-  };
-
   return (
     <div className="tree-view" ref={root}>
       <div className="tree-filter">
         <input
-          type="text"
-          value={query}
+          type="search"
+          value={view.query}
+          aria-label={tr("Filter runs...")}
           placeholder={tr("Filter runs...")}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            const query = e.currentTarget.value;
+            const panel = root.current?.closest(".manage-tree");
+            if (panel && normalize(query) !== q) panel.scrollTop = 0;
+            dispatch({ type: "filter", query });
+          }}
         />
-        <span className="tree-count">{allRuns.length} {zh ? "次运行" : allRuns.length === 1 ? "run" : "runs"}</span>
+        <span className="tree-count" aria-live="polite">
+          {matches && `${matches.size} / `}{allRuns.length} {zh ? "次运行" : allRuns.length === 1 ? "run" : "runs"}
+        </span>
       </div>
+      {matches?.size === 0 && <div className="tree-empty">{tr("No matching runs.")}</div>}
       <ul className="tree-root">
         {Object.entries(tree.datasets).map(([dataset, models]) => {
           const dsRuns: string[] = [];
@@ -131,45 +171,43 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
               dsRuns.push(keyOf({ dataset, model: m, run_name: r }));
             }
           }
+          if (matches && !dsRuns.some(key => matches.has(key))) return null;
           const dsState = computeGroupState(dsRuns, checkedKeys);
-          const showDs = !q || matches(dataset) || Object.entries(models).some(
-            ([m, runs]) => matches(m) || Object.keys(runs).some(matches),
-          );
-          if (!showDs) return null;
           const datasetGroupKey = `dataset:${dataset}`;
-          const datasetCollapsed = !q && collapsedGroups.has(datasetGroupKey);
+          const datasetCollapsed = collapsedGroups.has(datasetGroupKey);
           return (
             <li key={dataset} className="tree-node tree-dataset">
               <NodeRow
                 label={dataset}
                 depth={0}
+                collapsed={datasetCollapsed}
                 checkState={dsState}
                 onCheck={() => setChecked(dsRuns, dsState !== "checked")}
-                onToggle={() => toggleGroup(datasetGroupKey)}
+                onToggle={() => dispatch({ type: "toggle", group: datasetGroupKey })}
               />
               {!datasetCollapsed && <ul>
                 {Object.entries(models).map(([model, runs]) => {
                   const mRuns = Object.keys(runs).map((r) =>
                     keyOf({ dataset, model, run_name: r }),
                   );
+                  if (matches && !mRuns.some(key => matches.has(key))) return null;
                   const mState = computeGroupState(mRuns, checkedKeys);
-                  const showM = !q || matches(dataset) || matches(model) || Object.keys(runs).some(matches);
-                  if (!showM) return null;
                   const modelGroupKey = `model:${dataset}\u0000${model}`;
-                  const modelCollapsed = !q && collapsedGroups.has(modelGroupKey);
+                  const modelCollapsed = collapsedGroups.has(modelGroupKey);
                   return (
                     <li key={model} className="tree-node tree-model">
                       <NodeRow
                         label={model}
                         depth={1}
+                        collapsed={modelCollapsed}
                         checkState={mState}
                         onCheck={() => setChecked(mRuns, mState !== "checked")}
-                        onToggle={() => toggleGroup(modelGroupKey)}
+                        onToggle={() => dispatch({ type: "toggle", group: modelGroupKey })}
                       />
                       {!modelCollapsed && <ul>
                         {runsByStartTime(runs).map(([runName, node]) => {
                           const key = keyOf({ dataset, model, run_name: runName });
-                          if (q && !matches(dataset) && !matches(model) && !matches(runName)) return null;
+                          if (matches && !matches.has(key)) return null;
                           const isSelected = selectedKey === key;
                           const isLive =
                             !!liveRun &&
@@ -194,6 +232,7 @@ export function TreeView({ tree, reveal, onSelectRun }: Props) {
                               >
                                 <input
                                   type="checkbox"
+                                  aria-label={runName}
                                   checked={checkedKeys.has(key)}
                                   onChange={(e) => {
                                     e.stopPropagation();
@@ -265,28 +304,33 @@ function RunStartTooltip({ tooltip }: { tooltip: RunTooltip }) {
 function NodeRow({
   label,
   depth,
+  collapsed,
   checkState,
   onCheck,
   onToggle,
 }: {
   label: string;
   depth: number;
+  collapsed: boolean;
   checkState: CheckState;
   onCheck: () => void;
   onToggle: () => void;
 }) {
   return (
-    <div className="tree-row tree-row-group" style={{ paddingLeft: `${depth * 20}px` }} onClick={onToggle}>
+    <div className="tree-row tree-row-group" style={{ paddingLeft: `${depth * 20}px` }}>
       <input
         type="checkbox"
+        aria-label={label}
         checked={checkState === "checked"}
         ref={(el) => {
           if (el) el.indeterminate = checkState === "partial";
         }}
         onChange={onCheck}
-        onClick={(event) => event.stopPropagation()}
       />
-      <span className="tree-label tree-label-group">{label}</span>
+      <button type="button" className="tree-group-toggle" aria-expanded={!collapsed} onClick={onToggle}>
+        <span className="tree-caret" aria-hidden="true">{collapsed ? "▸" : "▾"}</span>
+        <span className="tree-label tree-label-group">{label}</span>
+      </button>
     </div>
   );
 }

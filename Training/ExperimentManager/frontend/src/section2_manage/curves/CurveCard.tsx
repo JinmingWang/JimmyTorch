@@ -4,14 +4,15 @@ import { useUIStore } from "../../state/uiStore";
 import { SKIP_COUNTS } from "./downsample";
 import { CurveToolbar } from "./CurveToolbar";
 import { useCurveData } from "./useCurveData";
-import { UPlotWrap } from "./UPlotWrap";
+import { UPlotWrap, type CollapsedZooms } from "./UPlotWrap";
 
 interface Props {
   tag: string;
   runKeys: string[];
+  zooms: CollapsedZooms;
 }
 
-export function CurveCard({ tag, runKeys }: Props) {
+export function CurveCard({ tag, runKeys, zooms }: Props) {
   const { tr } = useLanguage();
   const savedSkip = useUIStore((s) => s.skipInitial[tag] ?? 0);
   const skipInitial = SKIP_COUNTS.includes(savedSkip) ? savedSkip : 0;
@@ -41,6 +42,7 @@ export function CurveCard({ tag, runKeys }: Props) {
         <div className="curve-empty">{tr("No points left. Lower Skip below")} {maxPoints} {tr("to show the curve.")}</div>
       </div> : <UPlotWrap
         key={skipInitial}
+        zooms={zooms}
         reset={reset}
         tag={tag}
         series={displayed}

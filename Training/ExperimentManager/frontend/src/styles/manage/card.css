@@ -1,10 +1,13 @@
 .curve-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem;
+  --curve-gap: 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--curve-gap);
 }
 
 .curve-card {
+  /* A lone card on either side of an expanded card fills its row. */
+  flex: 1 0 calc((100% - var(--curve-gap)) / 2);
   background: var(--bg-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -16,7 +19,7 @@
 
 /* Inline expand: card takes the full width of the curve grid section. */
 .curve-card.expanded {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
 
 .curve-header {
@@ -51,7 +54,8 @@
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  flex-wrap: wrap;
+  gap: 0.25rem;
 }
 
 .curve-btn {
@@ -65,6 +69,12 @@
   line-height: 1;
 }
 .curve-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+.curve-btn.collapse-card { font-size: 1rem; padding: .15rem .45rem; }
+.curve-header-actions .curve-btn:not(.skip-btn) {
+  width: 1.7rem;
+  height: 1.45rem;
+  padding: 0;
+}
 
 .curve-plot-wrap {
   position: relative;
@@ -95,4 +105,3 @@
 /* Marker line and its "x = ..." label are drawn on the uPlot canvas via hooks.draw. */
 
 .curve-title { max-width: 100%; overflow-wrap: anywhere; }
-.curve-header-actions { flex-wrap: wrap; }

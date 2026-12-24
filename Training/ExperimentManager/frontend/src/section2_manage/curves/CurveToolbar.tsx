@@ -1,5 +1,6 @@
 import { useLanguage } from "../../language";
 import { useUIStore } from "../../state/uiStore";
+import { CollapseCardButton } from "./CardSection";
 import { GearPopover, SkipPopover } from "./GearPopover";
 
 export function CurveToolbar({tag, skipInitial, hasLive, doReset}: {
@@ -25,6 +26,7 @@ export function CurveToolbar({tag, skipInitial, hasLive, doReset}: {
         >
           {fullscreen ? "⤡" : "⤢"}
         </button>
+        <CollapseCardButton tag={tag} />
       </span>
     </div>
   );

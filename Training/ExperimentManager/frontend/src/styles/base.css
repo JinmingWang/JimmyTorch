@@ -60,6 +60,8 @@ body {
 }
 
 .app {
+  --strip-top: 8px;
+  --strip-height: 2.75rem;
   width: 100%;
   margin: 0;
   padding: 1.25rem 1.5rem 3rem;
@@ -463,7 +465,8 @@ body {
 .gpu-card .history-line svg { min-width: 0; height: 22px; }
 .gpu-card .history-line span { white-space: nowrap; }
 .training-strip {
-  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 35;
+  position: fixed; top: var(--strip-top); left: 50%; transform: translateX(-50%); z-index: 35;
+  height: var(--strip-height);
   width: min(1240px, calc(100% - 24px)); padding: .75rem 1rem; border-radius: 10px;
   display: flex; align-items: center; gap: 1rem; white-space: nowrap; cursor: pointer;
   color: var(--text); background: var(--bg-1); border: 1px solid var(--border);

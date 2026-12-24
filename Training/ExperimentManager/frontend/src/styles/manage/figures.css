@@ -23,16 +23,16 @@
   border-radius: 4px;
 }
 .figure-card-header {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: .2rem .4rem;
-  flex-wrap: wrap;
   overflow-wrap: anywhere;
   margin-bottom: 0.35rem;
   font-size: .72rem;
 }
 .figure-card-title { color: var(--text-strong); font-family: var(--font-mono); }
-.figure-card-sub { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--text-dim); }
+.figure-card-sub { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 0.35rem; color: var(--text-dim); }
 .figure-card-empty {
   color: var(--text-dim);
   text-align: center;

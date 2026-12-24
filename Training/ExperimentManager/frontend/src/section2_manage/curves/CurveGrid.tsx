@@ -1,11 +1,13 @@
 import { useLanguage, type Message } from "../../language";
 import { NotesSection } from "../NotesSection";
 import { FigureComparison } from "./FigureComparison";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { summaryFor, useRevision } from "../../state/runData";
 import type { RunNode } from "../../api/rest";
 import { findRun, keyOf, useUIStore } from "../../state/uiStore";
+import { CardSection, cardKey } from "./CardSection";
 import { CurveCard } from "./CurveCard";
+import type { CollapsedZooms } from "./UPlotWrap";
 import { FigureCard } from "./FigureCard";
 import { FigurePopup } from "./FigurePopup";
 
@@ -32,6 +34,7 @@ export function CurveGrid() {
   const bumpRefresh = useUIStore((s) => s.bumpRefresh);
   const loadedTree = useUIStore((s) => s.loadedTree);
   const runKeys = useMemo(() => Array.from(checkedKeys), [checkedKeys]);
+  const zooms = useRef<CollapsedZooms>(new Map());
   const revision = useRevision(runKeys, true);
   const figureNodes = runKeys.map((k) => findRun(tree, k)).filter((n): n is RunNode => !!n);
 
@@ -70,9 +73,6 @@ export function CurveGrid() {
     return map;
   }, [scalarTags]);
 
-  const sectionCollapsed = useUIStore((s) => s.sectionCollapsed);
-  const toggleSection = useUIStore((s) => s.toggleSection);
-
   if (runKeys.length === 0) {
     return (
       <div className="curve-grid-empty">
@@ -104,76 +104,47 @@ export function CurveGrid() {
       {SECTIONS.map((sec) => {
         const tags = grouped[sec.key];
         if (tags.length === 0) return null;
-        const collapsed = !!sectionCollapsed[sec.id];
         return (
-          <section key={sec.key} id={sec.id} className={`curve-section curve-section-${sec.key}${collapsed ? " collapsed" : ""}`}>
-            <button
-              type="button"
-              className="curve-section-header curve-section-toggle"
-              aria-expanded={!collapsed}
-              onClick={() => toggleSection(sec.id)}
-            >
-              <span className="curve-section-caret">{collapsed ? "▸" : "▾"}</span>
-              <span className="curve-section-label">{tr(sec.label)}</span>
-              <span className="curve-section-count">{tags.length}</span>
-            </button>
-            {!collapsed && (
+          <CardSection key={sec.key} id={sec.id} kind={sec.key} label={sec.label}
+            cards={tags.map(tag => ({ tag }))}>
+            {visible => visible.length > 0 && (
               <div className="curve-grid">
-                {tags.map((tag) => (
-                  <CurveCard key={tag} tag={tag} runKeys={runKeys} />
+                {visible.map(({ tag }) => (
+                  <CurveCard key={tag} tag={tag} runKeys={runKeys} zooms={zooms.current} />
                 ))}
               </div>
             )}
-          </section>
+          </CardSection>
         );
       })}
 
-      {(() => {
-        const collapsed = !!sectionCollapsed["figures"];
-        return (
-          <section
-            id="figures"
-            className={`curve-section curve-section-figures${figureTags.length === 0 ? " is-empty" : ""}${collapsed ? " collapsed" : ""}`}
-          >
-            <button
-              type="button"
-              className="curve-section-header curve-section-toggle"
-              aria-expanded={!collapsed}
-              onClick={() => toggleSection("figures")}
-            >
-              <span className="curve-section-caret">{collapsed ? "▸" : "▾"}</span>
-              <span className="curve-section-label">{tr("Figures")}</span>
-              {figureTags.length > 0 && <span className="curve-section-count">{figureTags.length}</span>}
-            </button>
-            {!collapsed && (
-              figureTags.length === 0 ? (
-                <div className="curve-grid-empty">
-                  {tr("No figures logged for the selected runs.")}
-                </div>
-              ) : (
-                <>
-                  {figureNodes.length > 1 && <div className="figure-compare">
-                    <button type="button" className="curve-btn"
-                      onClick={() => setComparison({ nodes: figureNodes, tags: figureTags })}>
-                      {tr("Compare figures")}
-                    </button>
-                  </div>}
-                  <div className="figure-grid">
-                    {figureTags.flatMap((tag) => figureNodes.map((node) => (
-                      <FigureCard
-                        key={`${tag}::${node.dataset}/${node.model}/${node.run_name}`}
-                        tag={tag}
-                        node={node}
-                        onFullscreen={() => setFullscreenFigure({ tag, node })}
-                      />
-                    )))}
-                  </div>
-                </>
-              )
-            )}
-          </section>
-        );
-      })()}
+      <CardSection id="figures" kind="figures" label="Figures"
+        cards={figureTags.flatMap(tag => figureNodes.map(node => ({ tag, node })))}>
+        {visible => figureTags.length === 0 ? (
+          <div className="curve-grid-empty">
+            {tr("No figures logged for the selected runs.")}
+          </div>
+        ) : (
+          <>
+            {figureNodes.length > 1 && <div className="figure-compare">
+              <button type="button" className="curve-btn"
+                onClick={() => setComparison({ nodes: figureNodes, tags: figureTags })}>
+                {tr("Compare figures")}
+              </button>
+            </div>}
+            {visible.length > 0 && <div className="figure-grid">
+              {visible.map(card => (
+                <FigureCard
+                  key={cardKey(card)}
+                  tag={card.tag}
+                  node={card.node}
+                  onFullscreen={() => setFullscreenFigure(card)}
+                />
+              ))}
+            </div>}
+          </>
+        )}
+      </CardSection>
 
       {comparison && <FigureComparison {...comparison} close={() => setComparison(null)} />}
       <NotesSection />

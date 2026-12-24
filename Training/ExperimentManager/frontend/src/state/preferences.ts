@@ -24,6 +24,8 @@ export interface Preferences {
 
   // Section collapse state, keyed by section id (e.g. 'curves-train'). Persisted.
   sectionCollapsed: Record<string, boolean>;
+  collapsedCards: Set<string>;
+  setCardsCollapsed: (keys: string[], collapsed: boolean) => void;
 
   loadGlobalSettings: () => Promise<void>;
   patchGlobalSettings: (patch: Record<string, unknown>) => Promise<void>;
@@ -55,6 +57,7 @@ const SETTINGS_KEY_LOGSCALE = "curves.logscale";
 const SETTINGS_KEY_RANGE_START = "curves.rangeStart";
 const SETTINGS_KEY_RANGE_END = "curves.rangeEnd";
 const SETTINGS_KEY_SECTION_COLLAPSED = "curves.sectionCollapsed";
+const SETTINGS_KEY_COLLAPSED_CARDS = "curves.collapsedCards";
 const SETTINGS_KEY_NOTES = "notes.cards";
 const SETTINGS_KEY_NOTES_CONTENT = "notes.content";
 
@@ -75,9 +78,11 @@ export const preferences: StateCreator<UIState, [], [], Preferences> = (set, get
   rangeEnd: {},
   notes: [],
   sectionCollapsed: {},
+  collapsedCards: new Set(),
 
   async loadGlobalSettings() {
     const s = await readSettings();
+    const collapsedCards = s[SETTINGS_KEY_COLLAPSED_CARDS];
     const checked = new Set<string>(
       Array.isArray(s[SETTINGS_KEY_CHECKED]) ? (s[SETTINGS_KEY_CHECKED] as string[]) : [],
     );
@@ -100,6 +105,8 @@ export const preferences: StateCreator<UIState, [], [], Preferences> = (set, get
           ? [{ id: "legacy-notes", title: "Notes", content: s[SETTINGS_KEY_NOTES_CONTENT] }]
           : [],
       sectionCollapsed: (s[SETTINGS_KEY_SECTION_COLLAPSED] as Record<string, boolean>) ?? {},
+      collapsedCards: new Set(Array.isArray(collapsedCards)
+        ? collapsedCards.filter((key): key is string => typeof key === "string") : []),
     });
   },
 
@@ -209,5 +216,15 @@ export const preferences: StateCreator<UIState, [], [], Preferences> = (set, get
     const next = { ...cur, [id]: !cur[id] };
     set({ sectionCollapsed: next });
     void saveGlobalSettings({ [SETTINGS_KEY_SECTION_COLLAPSED]: next });
+  },
+
+  setCardsCollapsed(keys, collapsed) {
+    const next = new Set(get().collapsedCards);
+    for (const key of keys) {
+      if (collapsed) next.add(key);
+      else next.delete(key);
+    }
+    set({ collapsedCards: next });
+    void saveGlobalSettings({ [SETTINGS_KEY_COLLAPSED_CARDS]: Array.from(next) });
   },
 });

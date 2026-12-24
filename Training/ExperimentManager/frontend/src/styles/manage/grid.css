@@ -66,6 +66,42 @@
 
 .curve-section.collapsed .curve-section-header { margin-bottom: 0; }
 
+.card-section-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin: .9rem 0 .5rem;
+}
+.card-section-heading .curve-section-toggle {
+  flex: 1 1 auto;
+  width: auto;
+  margin: 0;
+}
+.card-section-heading .curve-section-count { white-space: nowrap; }
+.curve-section.collapsed .card-section-heading { margin-bottom: 0; }
+.card-section-heading .collapsed-cards-toggle {
+  margin-left: auto;
+  font-size: .78rem;
+  white-space: nowrap;
+}
+.collapsed-cards:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: .5rem 0;
+  max-height: min(14rem, 40vh);
+  overflow-y: auto;
+  padding: 2px;
+}
+.collapsed-cards .curve-btn {
+  font-size: .78rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.collapsed-cards .restore-card { font-family: var(--font-mono); }
+
 .curve-section-count {
   background: var(--bg-3);
   color: var(--text-dim);

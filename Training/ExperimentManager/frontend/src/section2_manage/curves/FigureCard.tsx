@@ -5,6 +5,7 @@ import type { RunNode } from "../../api/rest";
 import { figureBlobUrl } from "../../api/rest";
 import { keyOf } from "../../state/uiStore";
 import { FigureMarker } from "../RunMarker";
+import { CollapseCardButton } from "./CardSection";
 
 interface Props {
   tag: string;
@@ -28,6 +29,7 @@ export function FigureCard({ tag, node, onFullscreen }: Props) {
     <div className="figure-card" onClick={onFullscreen}>
       <div className="figure-card-header">
         <span className="figure-card-title">{tag}</span>
+        <CollapseCardButton tag={tag} node={node} />
         <span className="figure-card-sub">
           <FigureMarker node={node} />
           {node.model}/{node.run_name}

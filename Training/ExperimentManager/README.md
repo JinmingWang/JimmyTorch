@@ -89,6 +89,24 @@ changes invalidate the comparison and summary. Use **Refresh** after editing an
 old database outside the monitor. A refresh keeps the selection, markers, zoom
 and current comment draft. Save comments before switching runs.
 
+On desktop, **Run Tree** and **Run Info** stay in the sidebar and scroll
+independently. A new filter expands matching datasets and models. Use the
+arrows to fold them while searching. Clearing the filter restores the previous
+tree layout. Group checkboxes still affect the entire group.
+
+Select a run to see its actions and **Comments**. The **Run Info** menu switches
+between the training, validation and test sets, model, LR scheduler, **META**
+and **Other**. The selection carries over when you inspect another run.
+**META** shows wall-clock duration from creation to close, including any pause
+before a resume. It updates while the writer is active. Missing or inconsistent
+timestamps appear as a dash.
+
+Use **−** to collapse a curve or figure. The other cards move up in order.
+Open **Collapsed** in the group heading to restore individual cards or choose
+**Restore all**. The monitor saves collapsed curves by tag and figures by tag
+and run in `curves.collapsedCards`. A curve's interactive zoom survives
+collapsing and restoring the card within the same dashboard session.
+
 Each run has a color and a marker shape shared by the tree, curve legends and
 scalar plots. Click the marker beside a run to choose either. **Auto** assigns
 shapes across the full tree, giving similar colors different shapes where

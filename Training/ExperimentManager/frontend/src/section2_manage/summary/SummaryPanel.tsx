@@ -2,7 +2,8 @@ import { useLanguage } from "../../language";
 import { RunActions } from "../../queue/RunActions";
 import { attempt } from "../../state/saves";
 import { summaryFor, useRevision } from "../../state/runData";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   deleteRun,
   getDeleteToken,
@@ -10,8 +11,9 @@ import {
   saveComments,
   setStarred,
 } from "../../api/rest";
-import type { RunSummary } from "../../api/rest";
+import type { RunNode, RunSummary } from "../../api/rest";
 import { findRun, parseKey, useUIStore } from "../../state/uiStore";
+import { infoSections, parameterRows, runDuration, type InfoSection } from "./runInfo";
 
 function ProfileResult({ raw }: { raw?: string }) {
   const { tr } = useLanguage();
@@ -33,12 +35,17 @@ function ProfileResult({ raw }: { raw?: string }) {
 export function SummaryPanel() {
   const { tr } = useLanguage();
   const selectedKey = useUIStore((s) => s.selectedKey);
+  const [section, setSection] = useState<InfoSection>("meta");
   if (!selectedKey) return <div className="summary-empty">{tr("Select a run in the tree to see details.")}</div>;
-  return <Details key={selectedKey} selectedKey={selectedKey} />;
+  return <Details key={selectedKey} selectedKey={selectedKey} section={section} onSection={setSection} />;
 }
 
-function Details({selectedKey}: {selectedKey: string}) {
-  const { tr, serverLabel } = useLanguage();
+function Details({ selectedKey, section, onSection }: {
+  selectedKey: string;
+  section: InfoSection;
+  onSection: (value: InfoSection) => void;
+}) {
+  const { tr } = useLanguage();
   const revision = useRevision([selectedKey], true);
   const node = useUIStore((s) => selectedKey && findRun(s.tree, selectedKey));
   const select = useUIStore((s) => s.select);
@@ -48,6 +55,25 @@ function Details({selectedKey}: {selectedKey: string}) {
   const [initialComments, setInitialComments] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const loaded = summary !== null;
+  useLayoutEffect(() => {
+    const header = controls.current;
+    const pane = header?.parentElement;
+    if (!header || !pane) return;
+    // A tall comments editor or a short screen must never cover the fields.
+    // Allow just enough of the header to scroll away to leave room for them.
+    const observer = new ResizeObserver(() => {
+      header.style.top = Math.min(0, pane.clientHeight - header.offsetHeight - 120) + "px";
+    });
+    observer.observe(header);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [loaded]);
+  useLayoutEffect(() => {
+    const pane = controls.current?.parentElement;
+    if (pane) pane.scrollTop = 0;
+  }, [loaded, section]);
 
   useEffect(() => {
     setError(null);
@@ -74,8 +100,8 @@ function Details({selectedKey}: {selectedKey: string}) {
   const dirty = comments !== initialComments;
   const k = parseKey(selectedKey);
 
-  return (
-    <div className="summary-panel">
+  const header = (
+    <div className="summary-panel" ref={controls}>
       {error && <div role="alert">{error}</div>}
       <div className="summary-run">
         <div className="summary-run-title" style={{borderLeft: current.color ? `4px solid ${current.color}` : undefined}}>
@@ -87,7 +113,6 @@ function Details({selectedKey}: {selectedKey: string}) {
           <span> / </span>
           <span>{k.model}</span>
         </div>
-        <ProfileResult raw={summary.meta.model_profile} />
       </div>
 
       <div className="summary-actions">
@@ -159,36 +184,35 @@ function Details({selectedKey}: {selectedKey: string}) {
           )}
         </div>
         <textarea
+          aria-label={tr("Comments")}
           value={comments}
           onChange={(e) => setDraft(e.target.value)}
-          rows={8}
+          rows={2}
         />
       </div>
 
-      <div className="summary-section">
-        <div className="summary-section-header">{tr("Hyperparameters")}</div>
-        <HparamsTable hparams={summary.hparams} />
-      </div>
+      <label className="summary-section-header summary-picker">
+        {tr("Run Info")}
+        <select value={section} onChange={(e) => onSection(e.target.value as InfoSection)}>
+          {Object.entries(infoSections).map(([key, name]) => (
+            <option value={key} key={key}>{tr(name)}</option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
 
-      <div className="summary-section summary-meta">
-        <div className="summary-section-header">{tr("Meta")}</div>
-        <dl>
-          <dt>{tr("status")}</dt><dd>{serverLabel(current.status)}</dd>
-          <dt>{tr("run_dir")}</dt><dd className="mono">{current.run_dir}</dd>
-          {current.created_at && (
-            <>
-              <dt>{tr("created")}</dt>
-              <dd>{new Date(current.created_at * 1000).toLocaleString()}</dd>
-            </>
-          )}
-          {current.closed_at && (
-            <>
-              <dt>{tr("closed")}</dt>
-              <dd>{new Date(current.closed_at * 1000).toLocaleString()}</dd>
-            </>
-          )}
-        </dl>
-      </div>
+  return (
+    <>
+      {header}
+      {section === "meta" ? (
+        <div className="summary-meta">
+          <Metadata node={current} active={protectedRun} />
+          <ProfileResult raw={summary.meta.model_profile} />
+        </div>
+      ) : (
+        <HparamsTable entries={parameterRows(summary, section)} />
+      )}
 
       {confirming && !protectedRun && (
         <DeleteConfirm
@@ -200,7 +224,28 @@ function Details({selectedKey}: {selectedKey: string}) {
           }}
         />
       )}
-    </div>
+    </>
+  );
+}
+
+function Metadata({ node, active }: { node: RunNode; active: boolean }) {
+  const { tr, serverLabel } = useLanguage();
+  const ticking = active && node.closed_at == null && node.created_at != null;
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = window.setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => window.clearInterval(timer);
+  }, [ticking]);
+  const timestamp = (value: number | null) => value == null ? "—" : new Date(value * 1000).toLocaleString();
+  return (
+    <dl>
+      <dt>{tr("status")}</dt><dd>{serverLabel(node.status)}</dd>
+      <dt>{tr("created")}</dt><dd>{timestamp(node.created_at)}</dd>
+      <dt>{tr("closed")}</dt><dd>{timestamp(node.closed_at)}</dd>
+      <dt>{tr("duration")}</dt><dd>{runDuration(node, ticking ? now : null)}</dd>
+      <dt>{tr("run_dir")}</dt><dd className="mono">{node.run_dir}</dd>
+    </dl>
   );
 }
 
@@ -216,7 +261,7 @@ function DeleteConfirm({
   const { tr } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  return (
+  return createPortal(
     <div className="fullscreen-overlay" onClick={onCancel}>
       <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="confirm-title">{tr("Delete run?")}</div>
@@ -249,15 +294,14 @@ function DeleteConfirm({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
-function HparamsTable({ hparams }: { hparams: RunSummary["hparams"] }) {
-  if (hparams == null) return <div className="summary-empty-inline">—</div>;
-  if (typeof hparams === "string") return <pre className="mono summary-code">{hparams}</pre>;
-  const entries = Object.entries(hparams);
-  if (entries.length === 0) return <div className="summary-empty-inline">—</div>;
+function HparamsTable({ entries }: { entries: [string, unknown][] }) {
+  const { tr } = useLanguage();
+  if (entries.length === 0) return <div className="summary-empty-inline">{tr("No recorded fields")}</div>;
   return (
     <div className="hparams-cards">
       {entries.map(([k, v]) => (

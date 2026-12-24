@@ -12,9 +12,14 @@ import { drawRangeOverlay } from "./drawRangeOverlay";
 import { runMarkerLayer } from "./runMarkerLayer";
 import { useHighlightedRun } from "../runHighlight";
 import { interactions } from "./interactions";
+import { cardKey } from "./CardSection";
+
+type PlotZoom = { x?: [number, number]; y?: [number, number] };
+export type CollapsedZooms = Map<string, PlotZoom>;
 
 export function UPlotWrap({
   reset,
+  zooms,
   tag,
   series,
   xlim,
@@ -26,6 +31,7 @@ export function UPlotWrap({
   setRange,
 }: {
   reset: MutableRefObject<(() => void) | null>;
+  zooms: CollapsedZooms;
   tag: string;
   series: RunSeries[];
   xlim: [number | null, number | null];
@@ -50,13 +56,13 @@ export function UPlotWrap({
   }, [rangeStartVal, rangeEndVal]);
 
   // Interactive zoom/pan state kept in a ref so it survives data refreshes without any re-render.
-  const scaleRef = useRef<{ x?: [number, number]; y?: [number, number] }>({});
+  const scaleRef = useRef<PlotZoom>(zooms.get(tag) ?? {});
   // Latest data-derived x/y ranges, used by Reset to snap back to the auto range.
   const dataRangeRef = useRef<PlotView>({ x: [0, 1], y: null });
   // True while a mouse button is held down over the plot; blocks auto-refit during live refreshes.
   const mouseDownRef = useRef(false);
   // True when the user has zoomed/panned interactively; blocks auto-refit until Reset.
-  const hasUserZoomedRef = useRef(false);
+  const hasUserZoomedRef = useRef(zooms.has(tag));
   // Positive counter while WE are calling setScale; the setScale hook uses this to distinguish
   // programmatic scale changes (ready hook, reset, auto-refit) from real user interactions.
   const programmaticSetScaleRef = useRef(0);
@@ -134,7 +140,8 @@ export function UPlotWrap({
     const opts: Options = {
       width: size.w,
       height: size.h,
-      padding: [24, 8, 0, 0],
+      // Leave room for the last centered step label after a card reflows.
+      padding: [24, 20, 0, 0],
       focus: { alpha: 0.16 },
       cursor: {
         drag: { x: true, y: true, uni: 0, setScale: true },
@@ -197,8 +204,21 @@ export function UPlotWrap({
   // Keep the data-range ref in sync so Reset knows what to snap back to.
   dataRangeRef.current = { x: xRange, y: yRange };
 
+  // A hidden card releases its plot and stops requesting data. Keep only its
+  // interactive bounds in the current grid, separate from saved axis limits.
+  useLayoutEffect(() => {
+    zooms.delete(tag);
+    return () => {
+      if (hasUserZoomedRef.current && useUIStore.getState().collapsedCards.has(cardKey({ tag }))) {
+        zooms.set(tag, scaleRef.current);
+      }
+    };
+  }, [tag, zooms]);
+
+  const previousLogScale = useRef(logScale);
   useEffect(() => {
-    scaleRef.current.y = undefined;
+    if (previousLogScale.current !== logScale) scaleRef.current.y = undefined;
+    previousLogScale.current = logScale;
   }, [logScale]);
 
   useEffect(() => {

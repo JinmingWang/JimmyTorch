@@ -79,23 +79,20 @@ export function Dashboard({ comparison = false }: { comparison?: boolean }) {
             <button
               type="button"
               className="manage-pane-toggle"
+              aria-expanded={!sidebarCollapsed}
               onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
               title={sidebarCollapsed ? tr("Expand run panels") : tr("Collapse run panels")}
               aria-label={sidebarCollapsed ? tr("Expand run panels") : tr("Collapse run panels")}
             >
-              <span className="manage-pane-toggle-label">{tr("Run tree & summary")}</span>
+              <span className="manage-pane-toggle-label">{tr("Run Tree & Run Info")}</span>
               <span className="manage-pane-toggle-icon" aria-hidden="true">{sidebarCollapsed ? "›" : "‹"}</span>
             </button>
-            {!sidebarCollapsed && (
-              <>
-                <div className="manage-tree">
-                  <TreeView tree={tree} reveal={comparison ? reveal : null} onSelectRun={comparison ? setHighlighted : undefined} />
-                </div>
-                <div className="manage-summary">
-                  <SummaryPanel key={selectedKey} />
-                </div>
-              </>
-            )}
+            <div className="manage-tree" hidden={sidebarCollapsed}>
+              <TreeView tree={tree} reveal={comparison ? reveal : null} onSelectRun={comparison ? setHighlighted : undefined} />
+            </div>
+            <div className="manage-summary" hidden={sidebarCollapsed}>
+              <SummaryPanel />
+            </div>
           </aside>
           {comparison ? (
             <Comparison highlighted={highlighted === selectedKey ? highlighted : null} onClear={() => setHighlighted(null)} onPick={(key) => {
