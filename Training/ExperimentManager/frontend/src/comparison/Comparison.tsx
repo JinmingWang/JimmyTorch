@@ -1,7 +1,8 @@
 import { useLanguage, type Message } from "../language";
 import { useEffect, useMemo, useState } from "react";
 import { fetchComparison, type ComparisonRun } from "../api/rest";
-import { effectiveColor, findRun, iterRuns, keyOf, useUIStore } from "../state/uiStore";
+import { findRun, iterRuns, keyOf, useUIStore } from "../state/uiStore";
+import { selectRunStyles } from "../state/runMarkers";
 import { ScatterPlot, type PlotPoint } from "./ScatterPlot";
 import { BarPlot, type BarRun } from "./BarPlot";
 import type { Grouping } from "./plotGeometry";
@@ -38,11 +39,12 @@ function axisTitle(axis: NumericAxis, tr: (text: Message) => string, zh: boolean
   return axis.field;
 }
 
-function AxisPicker({ name, axis, fields, runsDisabled, note, onChange }: {
-  name: string; axis: Axis; fields: Fields; note: string; runsDisabled: boolean; onChange: (axis: Axis) => void;
+function AxisPicker({ name, axis, fields, runsDisabled, note, onChange, goal, onGoalChange }: {
+  name: "X" | "Y"; axis: Axis; fields: Fields; note: string; runsDisabled: boolean; onChange: (axis: Axis) => void;
+  goal: Direction | null; onGoalChange: (goal: Direction) => void;
 }) {
   const { tr, zh } = useLanguage();
-  return <fieldset className="axis-picker">
+  return <fieldset className={`axis-picker axis-${name.toLowerCase()}`}>
     <legend>{name} {tr("axis")}</legend>
     <select aria-label={zh ? `${name} 轴来源` : `${name} source`} value={axis.family} onChange={(event) => {
       const family = event.target.value as Axis["family"];
@@ -59,7 +61,8 @@ function AxisPicker({ name, axis, fields, runsDisabled, note, onChange }: {
       onChange={(event) => onChange({ ...axis, grouping: event.target.value as Grouping })}>
       <option value="none">{tr("No Group")}</option>
       <option value="model">{tr("Group by model")}</option>
-    </select> : <select aria-label={zh ? `${name} 轴字段` : `${name} field`} value={axis.field} disabled={!fields[axis.family].length}
+    </select> : <select aria-label={zh ? `${name} 轴字段` : `${name} field`} title={axisTitle(axis, tr, zh)}
+      value={axis.field} disabled={!fields[axis.family].length}
       onChange={(event) => onChange({ ...axis, field: event.target.value })}>
       {!fields[axis.family].length && <option value="">{tr("No recorded fields")}</option>}
       {fields[axis.family].map((key) => <option key={key} value={key}>
@@ -77,6 +80,10 @@ function AxisPicker({ name, axis, fields, runsDisabled, note, onChange }: {
       <label>{axis.reduction === "step" ? tr("Step") : "N"} <input type="number" min={axis.reduction === "step" ? 0 : 1}
         aria-label={zh ? `${name} 轴${axis.reduction === "step" ? "步数" : "数量"}` : `${name} ${axis.reduction === "step" ? "step" : "count"}`}
         value={axis.argument} onChange={(event) => onChange({ ...axis, argument: event.target.value })} /></label>}
+    {goal && <select aria-label={tr(name === "X" ? "X objective" : "Y objective")} value={goal}
+      onChange={e => onGoalChange(e.target.value as Direction)}>
+      <option value="min">{tr("Minimize")}</option><option value="max">{tr("Maximize")}</option>
+    </select>}
     {note && <small>{note}</small>}
   </fieldset>;
 }
@@ -90,6 +97,7 @@ export function Comparison({ highlighted, onPick, onClear }: {
 }) {
   const { tr, zh } = useLanguage();
   const tree = useUIStore((s) => s.tree);
+  const styles = useUIStore(selectRunStyles);
   const checked = useUIStore((s) => s.checkedKeys);
   const [showFrontier, setShowFrontier] = useState(false);
   const [xGoal, setXGoal] = useState<Direction>("min");
@@ -140,14 +148,17 @@ export function Comparison({ highlighted, onPick, onClear }: {
   for (const row of runs) {
     const key = keyOf(row);
     const node = findRun(tree, key);
-    if (!node) continue;
-    const run = { key, name: row.run_name, path: node.path, color: effectiveColor(node) };
+    const style = styles.get(key);
+    if (!node || !style) continue;
+    const run = { key, name: row.run_name, path: node.path, ...style };
     const vx = xMetric.values.get(key), vy = yMetric.values.get(key);
     if (vx != null && vy != null) points.push({ ...run, x: vx, y: vy });
     else if (x.family === "runs" && vy != null) bars.push({ ...run, model: row.model, value: vy });
     else if (y.family === "runs" && vx != null) bars.push({ ...run, model: row.model, value: vx });
   }
   const plotted = points.length + bars.length;
+  const scatter = x.family !== "runs" && y.family !== "runs";
+  const objectives = scatter && showFrontier ? { x: xGoal, y: yGoal } : null;
   const missing = runs.length - plotted;
   const plotActions = { selected: highlighted, onPick, onClear };
   const empty = error || (busy || pending ? tr("Loading comparison…") : !rows.length ? tr("No runs to compare.") :
@@ -161,32 +172,26 @@ export function Comparison({ highlighted, onPick, onClear }: {
           zh ? `已绘制 ${plotted}/${runs.length} 次运行${missing ? ` · ${missing} 次缺少坐标值` : ""}` :
           `${plotted} of ${runs.length} runs plotted${missing ? ` · ${missing} missing axis values` : ""}`}</div>
       </div>
+      {scatter && <div className="frontier-controls">
+        <label><input type="checkbox" role="switch" checked={showFrontier} onChange={e => setShowFrontier(e.target.checked)} /> {tr("Pareto frontier")}</label>
+        {showFrontier && <span>{tr("Shaded area is dominated")}</span>}
+      </div>}
       <button className="curve-btn" onClick={setRefresh} disabled={busy}>{tr("↻ Refresh")}</button>
     </header>
     <div className="comparison-axes">
-      <AxisPicker name="X" fields={fields} axis={x} note={xMetric.note} runsDisabled={y.family === "runs"} onChange={setX} />
-      <AxisPicker name="Y" fields={fields} axis={y} note={yMetric.note} runsDisabled={x.family === "runs"} onChange={setY} />
+      <AxisPicker name="Y" fields={fields} axis={y} note={yMetric.note} runsDisabled={x.family === "runs"} onChange={setY}
+        goal={objectives?.y ?? null} onGoalChange={setYGoal} />
+      {error || !plotted ? <div className="comparison-empty">{empty}</div> :
+        scatter ?
+          <ScatterPlot points={points} xTitle={axisTitle(x, tr, zh)} yTitle={axisTitle(y, tr, zh)}
+            objectives={objectives} {...plotActions} /> :
+        x.family === "runs" && y.family !== "runs" ?
+          <BarPlot runs={bars} grouping={x.grouping} horizontal={false} title={axisTitle(y, tr, zh)} {...plotActions} /> :
+        y.family === "runs" && x.family !== "runs" &&
+          <BarPlot runs={bars} grouping={y.grouping} horizontal title={axisTitle(x, tr, zh)} {...plotActions} />}
+      <AxisPicker name="X" fields={fields} axis={x} note={xMetric.note} runsDisabled={y.family === "runs"} onChange={setX}
+        goal={objectives?.x ?? null} onGoalChange={setXGoal} />
     </div>
-    {x.family !== "runs" && y.family !== "runs" && <div className="frontier-controls">
-      <label><input type="checkbox" role="switch" checked={showFrontier} onChange={(e) => setShowFrontier(e.target.checked)} /> {tr("Pareto frontier")}</label>
-      {showFrontier && <>
-        <label>X <select aria-label={tr("X objective")} value={xGoal} onChange={(e) => setXGoal(e.target.value as Direction)}>
-          <option value="min">{tr("Minimize")}</option><option value="max">{tr("Maximize")}</option>
-        </select></label>
-        <label>Y <select aria-label={tr("Y objective")} value={yGoal} onChange={(e) => setYGoal(e.target.value as Direction)}>
-          <option value="min">{tr("Minimize")}</option><option value="max">{tr("Maximize")}</option>
-        </select></label>
-        <span>{tr("Shaded area is dominated")}</span>
-      </>}
-    </div>}
-    {error || !plotted ? <div className="comparison-empty">{empty}</div> :
-      x.family !== "runs" && y.family !== "runs" ?
-        <ScatterPlot points={points} xTitle={axisTitle(x, tr, zh)} yTitle={axisTitle(y, tr, zh)}
-          objectives={showFrontier ? { x: xGoal, y: yGoal } : null} {...plotActions} /> :
-      x.family === "runs" && y.family !== "runs" ?
-        <BarPlot runs={bars} grouping={x.grouping} horizontal={false} title={axisTitle(y, tr, zh)} {...plotActions} /> :
-      y.family === "runs" && x.family !== "runs" &&
-        <BarPlot runs={bars} grouping={y.grouping} horizontal title={axisTitle(x, tr, zh)} {...plotActions} />}
     <ParameterTable runs={runs} onPick={onPick} />
   </main>;
 }

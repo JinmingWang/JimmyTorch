@@ -80,6 +80,10 @@ python -m Training.ExperimentManager</code></pre>
 <p>单击名称选中运行，双击或按回车键在树的右侧打开<strong>运行详情</strong>，图表会向右移动。单击其他名称可切换运行。按 Esc 或点击关闭按钮收起面板。在窄屏触控设备上，轻点名称查看详情，关闭面板即可回到运行树。</p>
 <p>在<strong>运行详情</strong>中查看备注、超参数、状态、时间戳和运行目录。点击<strong>标记</strong>调整颜色或形状。点击<strong>添加星标</strong>后，树中的运行名称会加粗，左侧显示金色短线。如果已保存模型描述，点击<strong>模型架构</strong>可浏览模块图。</p></div>
 </div>
+<h3>按名称筛选</h3>
+<p>输入 <code>mnist &amp; (baseline | lower-rate) !debug</code>，可以找出包含 baseline 或 lower-rate 的 MNIST 运行，同时排除包含 debug 的记录。每个关键词都可以匹配数据集、模型或运行名的一部分，不区分大小写。筛选会保留原有勾选。</p>
+<p>用 <code>&amp;</code> 或空格表示同时满足（<code>AND</code>），用 <code>|</code> 表示任选其一（<code>OR</code>），用 <code>!</code> 表示排除（<code>NOT</code>）。双引号内的空格和符号会按原文匹配，如 <code>"fold 1"</code> 或 <code>"R&amp;D"</code>。也支持中文输入法的全角符号和中文双引号。</p>
+<p>加上 <code>dataset:</code>、<code>model:</code> 或 <code>run:</code> 可以限定搜索范围。例如，<code>model:cnn !run:debug</code> 会筛选模型名含 cnn、运行名不含 debug 的记录。点击搜索框下方的<strong>搜索用法</strong>可查看示例。</p>
 <h3>查看曲线</h3>
 <figure class="guide-figure">
 <a href="../assets/images/experiment-manager/curves.webp"><img alt="展开的 Eval/Main 图表显示两条评估损失曲线，下方表格标明颜色对应的运行。" height="972" loading="lazy" src="../assets/images/experiment-manager/curves.webp" width="1312"/></a>
@@ -89,12 +93,14 @@ python -m Training.ExperimentManager</code></pre>
 <p>服务会监视运行目录，将运行树的变化广播给已连接的浏览器。缺少 SQLite 记录的旧目录仍会作为旧版运行显示，可用元数据较少。</p>
 </section>
 <section aria-labelledby="comparison" class="section"><h2 id="comparison">跨运行对比模型</h2>
-<p>在面板中打开<strong>对比模型</strong>。在运行树中勾选记录，将它们加入图表和超参数表。勾选数据集或模型可选中其下的所有运行。散点颜色与运行树一致。</p>
-<p>分别为两条坐标轴选择数据来源和字段。例如，将 X 轴设为<strong>超参数 → model.optimizer_args.lr</strong>，Y 轴设为<strong>指标 → Eval/Main → 最小值</strong>，查看学习率配置与已保存的最低评估损失之间的关系。</p>
+<p>在面板中打开<strong>对比模型</strong>。在运行树中勾选记录，将它们加入图表和超参数表。勾选数据集或模型可选中其下的所有运行。散点图和柱状图沿用运行树中每次运行的颜色和标记形状。</p>
+<p>在图表下方设置 X 轴，在左侧设置 Y 轴。宽度不足时，Y 轴选项会移到图表上方。要比较不同学习率下保存的最低评估损失，将 X 轴设为<strong>超参数 → model.optimizer_args.lr</strong>，Y 轴设为<strong>指标 → Eval/Main → 最小值</strong>。</p>
 <figure class="guide-figure">
-<a href="../assets/images/experiment-manager/comparison.webp"><img alt="运行对比图以学习率为 X 轴、Eval/Main 最小值为 Y 轴，图中有三个彩色散点。" height="1308" loading="lazy" src="../assets/images/experiment-manager/comparison.webp" width="1394"/></a>
-<figcaption>图中最低的点对应学习率设为 0.001 的示例运行。点击散点即可打开运行摘要。</figcaption>
+<a href="../assets/images/experiment-manager/comparison.webp"><img alt="菱形、三角形和方形分别表示三种学习率下的 Eval/Main 最小值。Y 轴选项在图表左侧，X 轴选项在下方。" height="1200" loading="lazy" src="../assets/images/experiment-manager/comparison.webp" width="1836"/></a>
+<figcaption>三角形代表 <strong>baseline</strong>。它的学习率为 0.001，在这三次示例运行中评估损失最低。</figcaption>
 </figure>
+<p>要查看两项指标之间的取舍，可开启<strong>帕累托前沿</strong>，再分别在 X 轴和 Y 轴的选项中选择<strong>最小化</strong>或<strong>最大化</strong>。</p>
+<p>要对比每次运行的单项数值，在 X 轴选择<strong>运行</strong>可显示纵向柱状图，在 Y 轴选择<strong>运行</strong>可显示横向柱状图。在同一轴上选择<strong>按模型分组</strong>，即可将同一模型的各次运行排在一起。</p>
 <div class="table-wrap"><table><thead><tr><th>字段</th><th>数据来源与计算方式</th></tr></thead><tbody>
 <tr><td>参数量</td><td>模型参数的元素总数，包含冻结参数。标准实验在初始化时记录一次，分布式运行由 rank 0 记录。旧版运行和延迟初始化的模型可补充离线分析结果。</td></tr>
 <tr><td>训练吞吐量 (it/s)</td><td>新版已完成的运行用最终记录的训练步数除以从日志初始化到关闭的总时长，包含评估和保存检查点的时间。旧版或进行中的运行使用两个不同的 <code>LR</code> 留存样本之间的步数差除以时间差。</td></tr>
@@ -103,7 +109,7 @@ python -m Training.ExperimentManager</code></pre>
 <tr><td>指标</td><td>可选择任何已记录的标量标签，包括自定义训练和评估指标。「末值」取最大记录步数中最后写入的值。「最小值」和「最大值」从 SQLite 留存的所有有限值中计算。存储采样可能舍弃较早的极值。</td></tr>
 <tr><td>超参数</td><td>来自已保存运行配置的数值设置，支持嵌套路径。优化器的初始学习率配置与 <code>LR</code> 标量历史可分别选择。</td></tr>
 </tbody></table></div>
-<p>在图中悬停查看坐标，在点上悬停查看训练目录。点击散点高亮对应运行并打开摘要。连续点击可轮流查看坐标重合的运行。点击空白处会清除高亮并保留摘要。缺少任一轴数值的运行不参与绘图，数量显示在图表上方。训练有新进展或补充性能分析后，点击<strong>刷新</strong>。点击<strong>← 监控面板</strong>返回。</p>
+<p>将指针悬停在散点或柱子上可查看运行名称和数值。点击即可高亮对应运行并打开<strong>运行详情</strong>。反复点击重合的散点可轮流查看这些运行。点击空白处会清除高亮并保留<strong>运行详情</strong>。缺少所需数值的运行不参与绘图，数量显示在图表上方。训练有新进展或补充性能分析后，点击<strong>刷新</strong>。点击<strong>← 监控面板</strong>返回。</p>
 <h3>训练后自动分析性能</h3>
 <p>标准实验使用训练后的权重在 CPU 上重建 eager 模式的模型，切换到评估模式并关闭梯度，用一个样本执行前向传播。分布式训练只在全局 rank 0 上分析。运行数据库在 <code>model_profile</code> 下记录运算量、输入张量形状和 batch size。</p>
 <p>如果模型只有一个带 batch 维度且名为 <code>input</code> 或 <code>data</code> 的张量输入，默认适配器会提供前向参数。其他键名、预处理、多参数或关键字参数可通过重写 <code>getProfileInputs</code> 支持。评估数据集的 batch size 设为 1。示例如下。</p>

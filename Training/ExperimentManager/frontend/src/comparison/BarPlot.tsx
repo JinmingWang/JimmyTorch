@@ -1,9 +1,11 @@
 import { useLanguage } from "../language";
-import { useLayoutEffect, useRef, useState } from "react";
-import { barLayout, format, scale, type Grouping } from "./plotGeometry";
+import { RunMarker } from "../section2_manage/RunMarker";
+import type { RunStyle } from "../state/runMarkers";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { barLayout, format, markerAt, scale, type Grouping } from "./plotGeometry";
 
-export type BarRun = {
-  key: string; name: string; model: string; path: string; color: string; value: number;
+export type BarRun = RunStyle & {
+  key: string; name: string; model: string; path: string; value: number;
 };
 
 type Props = {
@@ -12,10 +14,19 @@ type Props = {
 };
 
 function shorten(label: string, width: number) {
-  const count = Math.max(5, Math.floor(width / 7));
-  if (label.length <= count) return label;
-  const tail = Math.floor(count / 2);
-  return label.slice(0, count - tail - 1) + "…" + label.slice(-tail);
+  // The 11px monospace labels can mix narrow Latin and full-width CJK text.
+  const chars = Array.from(label);
+  const advance = (char: string) => char.charCodeAt(0) > 255 ? 12 : 7;
+  if (chars.reduce((sum, char) => sum + advance(char), 0) <= width) return label;
+  let head = 0, tail = chars.length, remaining = width - 7;
+  while (head < tail) {
+    const keepTail = chars.length - tail <= head;
+    remaining -= advance(chars[keepTail ? tail - 1 : head]);
+    if (remaining < 0) break;
+    if (keepTail) tail--;
+    else head++;
+  }
+  return chars.slice(0, head).join("") + "…" + chars.slice(tail).join("");
 }
 
 export function BarPlot({ runs, grouping, horizontal, title, selected, onPick, onClear }: Props) {
@@ -35,18 +46,23 @@ export function BarPlot({ runs, grouping, horizontal, title, selected, onPick, o
   const grouped = grouping === "model";
   const negative = runs.some((r) => r.value < 0);
   const compact = size.width < 550;
-  const labels = Math.min(260, Math.max(105, size.width * .30));
-  const left = horizontal ? labels + (negative ? 80 : 0) : compact ? 66 : 104;
-  const right = horizontal ? 82 : compact ? 12 : 24;
-  const header = compact ? 30 : 0;
-  const layout = barLayout(runs, grouping,
-    horizontal ? size.height - 78 - header : size.width - left - right, horizontal);
+  // Reserve space for the 16px end marker and the widest formatted value.
+  const bars = useMemo(() => runs.map(run => ({ ...run, label: format(run.value) })), [runs]);
+  const valueWidth = bars.reduce((max, bar) => Math.max(max, bar.label.length * 7), 0);
+  const valueOffset = 15;
+  const valueLength = valueWidth + valueOffset + 8;
+  const labels = Math.min(236, Math.max(88, size.width * .27));
+  const left = horizontal ? labels + (negative ? valueLength : 0) : Math.max(48, valueWidth + 16);
+  const right = horizontal ? valueLength : compact ? 12 : 24;
+  const topInset = 16, tickSpace = 34;
+  const layout = barLayout(bars, grouping,
+    horizontal ? size.height - topInset - tickSpace : size.width - left - right, horizontal);
   const slot = layout.width + (grouped ? 0 : layout.gap);
   const turnNames = !horizontal && slot < 112;
-  const turnValues = !horizontal && slot < 80;
-  const valueSpace = turnValues ? 84 : 24;
-  const top = header + (horizontal ? 16 : valueSpace + 8);
-  const bottom = horizontal ? 62 : (grouped ? 98 : 66) + (negative ? valueSpace : 0) + (turnNames ? 88 : 0);
+  const turnValues = !horizontal && slot < valueWidth + 10;
+  const valueSpace = turnValues ? valueLength : 32;
+  const top = horizontal ? topInset : valueSpace + 8;
+  const bottom = tickSpace + (horizontal ? 0 : (grouped ? 32 : 0) + (negative ? valueSpace : 0) + (turnNames ? 88 : 0));
   const width = horizontal ? Math.max(130, size.width - left - right) : layout.length;
   const height = horizontal ? layout.length : Math.max(160, size.height - top - bottom);
   const tickCount = Math.max(2, Math.min(10, Math.floor(horizontal ? width / 100 : height / 60)));
@@ -78,23 +94,15 @@ export function BarPlot({ runs, grouping, horizontal, title, selected, onPick, o
               x={horizontal ? at : left - 10} y={horizontal ? top + height + 21 : at + 4}>{tick.label}</text>
           </g>;
         })}
-        <text className="scatter-title" textAnchor="middle" x={left + width / 2} y={top + height + bottom - 15}>
-          {horizontal ? title : category}
-        </text>
-        <text className="scatter-title" textAnchor="middle" transform={compact
-          ? `translate(${(left + width + right) / 2} 21)`
-          : `translate(17 ${top + height / 2}) rotate(-90)`}>
-          {horizontal ? category : title}
-        </text>
         {layout.bands.map(({ start, length, members }) => {
           const model = members[0].model;
           const origin = (horizontal ? top : left) + start;
-          const modelWidth = horizontal ? (compact ? width + labels - 24 : labels - 40) : length + layout.gap - 18;
+          const modelWidth = horizontal ? (compact ? width + labels - 20 : labels - 16) : length + layout.gap - 18;
           return <g key={members[0].key} className="bar-band">
             {grouped && <>
               {!horizontal && <line className="bar-divider" x1={origin} x2={origin + length} y1={modelY + 12} y2={modelY + 12} />}
               <text className="bar-model" textAnchor={horizontal ? (compact ? "start" : "end") : "middle"}
-                x={horizontal ? (compact ? 12 : labels - 12) : origin + length / 2} y={horizontal ? origin - 9 : modelY + 31}>
+                x={horizontal ? (compact ? 8 : labels - 12) : origin + length / 2} y={horizontal ? origin - 9 : modelY + 31}>
                 <title>{model}</title>{shorten(model, modelWidth)}
               </text>
             </>}
@@ -105,7 +113,8 @@ export function BarPlot({ runs, grouping, horizontal, title, selected, onPick, o
               const low = Math.min(zero, end);
               const span = Math.max(1, Math.abs(end - zero));
               const positive = run.value >= 0;
-              const labelWidth = horizontal ? labels - (compact ? 20 : 40)
+              const shift = positive ? valueOffset : -valueOffset;
+              const labelWidth = horizontal ? labels - 16
                 : turnNames ? 98 : layout.width + (members.length === 1 ? layout.gap : 0) - 10;
               return <g key={run.key} className="bar-run" tabIndex={0} role="button"
                 aria-label={`${run.path}, ${title} ${run.value}`} aria-pressed={selected === run.key}
@@ -123,10 +132,12 @@ export function BarPlot({ runs, grouping, horizontal, title, selected, onPick, o
                 }}>
                 <rect className="run-bar" fill={run.color} x={horizontal ? low : offset} y={horizontal ? offset : low}
                   width={horizontal ? span : layout.width} height={horizontal ? layout.width : span} />
+                <path className="bar-marker" fill={run.color}
+                  {...markerAt(run.marker, horizontal ? end : center, horizontal ? center : end)} />
                 <text className="bar-value" textAnchor={horizontal || turnValues ? (positive ? "start" : "end") : "middle"}
-                  transform={horizontal ? `translate(${end + (positive ? 7 : -7)} ${center + 4})` :
-                    turnValues ? `translate(${center + 4} ${end + (positive ? -7 : 7)}) rotate(-90)` :
-                    `translate(${center} ${end + (positive ? -8 : 16)})`}>{format(run.value)}</text>
+                  transform={horizontal ? `translate(${end + shift} ${center + 4})` :
+                    turnValues ? `translate(${center + 4} ${end - shift}) rotate(-90)` :
+                    `translate(${center} ${end - shift + (positive ? 0 : 8)})`}>{run.label}</text>
                 <text className="bar-label" textAnchor={horizontal || turnNames ? "end" : "middle"}
                   transform={horizontal ? `translate(${labels - 12} ${center + 4})` :
                     turnNames ? `translate(${center + 4} ${labelY - 12}) rotate(-90)` :
@@ -145,7 +156,7 @@ export function BarPlot({ runs, grouping, horizontal, title, selected, onPick, o
       top: tip.y > size.height / 2 ? undefined : tip.y + 12,
       bottom: tip.y > size.height / 2 ? size.height - tip.y + 12 : undefined,
     }}>
-      <strong>{active.name}</strong>
+      <strong><RunMarker marker={active.marker} color={active.color} size={14} />{active.name}</strong>
       <div>{active.model}</div>
       <div>{title} <b>{Number(active.value.toPrecision(10))}</b></div>
     </div>}

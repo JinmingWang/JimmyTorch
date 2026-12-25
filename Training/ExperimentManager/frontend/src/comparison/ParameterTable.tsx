@@ -2,14 +2,14 @@ import { useLanguage } from "../language";
 import { summaryFor } from "../state/runData";
 import { useEffect, useMemo, useState } from "react";
 import type { ComparisonRun } from "../api/rest";
-import { effectiveColor, findRun, keyOf, useUIStore } from "../state/uiStore";
+import { keyOf } from "../state/uiStore";
+import { FigureMarker } from "../section2_manage/RunMarker";
 import { flattenSettings } from "./analysis";
 
 type Column = { run: ComparisonRun; settings: Map<string, string> | null };
 
 export function ParameterTable({ runs, onPick }: { runs: ComparisonRun[]; onPick: (key: string) => void }) {
   const { tr, zh } = useLanguage();
-  const tree = useUIStore((s) => s.tree);
   const [onlyChanges, setOnlyChanges] = useState(true);
   const [columns, setColumns] = useState<Column[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,9 +55,8 @@ export function ParameterTable({ runs, onPick }: { runs: ComparisonRun[]; onPick
         <table aria-label={tr("Hyperparameters by run")}>
           <thead><tr><th scope="col">{tr("Parameter")}</th>{columns.map(({ run, settings }) => {
             const key = keyOf(run);
-            const node = findRun(tree, key);
             return <th key={key} scope="col"><button type="button" onClick={() => onPick(key)} title={run.dataset}>
-              <span><i style={{ background: node ? effectiveColor(node) : undefined }} />{run.model}</span>{run.run_name}
+              <span><FigureMarker node={run} />{run.model}</span>{run.run_name}
               {!settings && <small>{tr("Unavailable")}</small>}
             </button></th>;
           })}</tr></thead>

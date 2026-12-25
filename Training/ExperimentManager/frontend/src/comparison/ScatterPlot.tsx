@@ -1,9 +1,11 @@
 import { useLanguage } from "../language";
+import { RunMarker } from "../section2_manage/RunMarker";
+import type { RunStyle } from "../state/runMarkers";
 import { frontier, staircase, type Objectives } from "./analysis";
-import { scale } from "./plotGeometry";
+import { markerAt, scale } from "./plotGeometry";
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 
-export type PlotPoint = { key: string; name: string; path: string; color: string; x: number; y: number };
+export type PlotPoint = RunStyle & { key: string; name: string; path: string; x: number; y: number };
 type Props = {
   objectives: Objectives | null;
   points: PlotPoint[]; selected: string | null; xTitle: string; yTitle: string;
@@ -23,15 +25,20 @@ export function ScatterPlot({ objectives, points, selected, xTitle, yTitle, onPi
     return () => observer.disconnect();
   }, []);
 
-  const left = size.width < 450 ? 64 : 84, top = 24;
-  const width = Math.max(1, size.width - left - 28), height = Math.max(1, size.height - top - 68);
-  const { xs, ys, dots } = useMemo(() => {
-    const xs = scale(points.map((p) => p.x), Math.max(2, Math.min(10, Math.floor(width / 100))));
+  const top = 24;
+  const height = Math.max(1, size.height - top - 34);
+  const { xs, ys, dots, left, width } = useMemo(() => {
     const ys = scale(points.map((p) => p.y), Math.max(2, Math.min(10, Math.floor(height / 66))));
-    const dots = points.map((p) => ({ ...p, cx: left + xs.position(p.x) * width,
-      cy: top + (1 - ys.position(p.y)) * height }));
-    return { xs, ys, dots };
-  }, [points, width, height, left]);
+    const left = Math.max(32, ...ys.ticks.map(tick => tick.label.length * 7 + 16));
+    const width = Math.max(1, size.width - left - 28);
+    const xs = scale(points.map((p) => p.x), Math.max(2, Math.min(10, Math.floor(width / 100))));
+    const dots = points.map(p => {
+      const cx = left + xs.position(p.x) * width;
+      const cy = top + (1 - ys.position(p.y)) * height;
+      return { ...p, cx, cy, glyph: markerAt(p.marker, cx, cy) };
+    });
+    return { xs, ys, dots, left, width };
+  }, [points, size.width, height]);
 
   const boundary = useMemo(() => {
     if (!objectives) return null;
@@ -78,26 +85,26 @@ export function ScatterPlot({ objectives, points, selected, xTitle, yTitle, onPi
         <line className="scatter-grid" x1={left} x2={left + width} />
         <text className="scatter-tick" textAnchor="end" x={left - 10} dy=".34em">{t.label}</text>
       </g>)}
-      <text className="scatter-title" x={left + width / 2} y={size.height - 14} textAnchor="middle">{xTitle}</text>
-      <text className="scatter-title" transform={`translate(17 ${top + height / 2}) rotate(-90)`} textAnchor="middle">{yTitle}</text>
       {boundary && <g pointerEvents="none" className="pareto">
         <path d={boundary.area} fill="var(--cyan)" opacity=".06" />
         <path d={boundary.path} fill="none" stroke="var(--cyan)" strokeWidth="2" />
-        {boundary.corners.map((d) => <circle key={d.key} cx={d.cx} cy={d.cy} r="9" fill="none" stroke="var(--cyan)" strokeWidth="2" />)}
+        {boundary.corners.map(d => <path key={d.key} {...d.glyph} fill="none" stroke="var(--cyan)" strokeWidth="6" strokeLinejoin="round" />)}
       </g>}
       {cross && <g className="scatter-cross">
         <line x1={cross.x} x2={cross.x} y1={top} y2={top + height} />
         <line y1={cross.y} y2={cross.y} x1={left} x2={left + width} />
       </g>}
-      {dots.map((dot) => <circle key={dot.key} className="scatter-dot" cx={dot.cx} cy={dot.cy} r={6}
+      {dots.map((dot) => <path key={dot.key} className="scatter-dot" {...dot.glyph}
         fill={dot.color} tabIndex={0} role="button" aria-label={dot.path} aria-pressed={selected === dot.key}
         onFocus={() => setCursor({ x: dot.cx, y: dot.cy })} onBlur={() => setCursor(null)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(dot.key); }
           if (e.key === "Escape") onClear();
         }} />)}
-      {focus && <circle className="scatter-selection" cx={focus.cx} cy={focus.cy} r={8} fill={focus.color}
-        stroke={focus.color} strokeWidth={8} strokeOpacity={0.4} pointerEvents="none" />}
+      {focus && <g className="scatter-selection" pointerEvents="none">
+        <path {...focus.glyph} fill="none" stroke={focus.color} strokeWidth={11} strokeOpacity={0.35} strokeLinejoin="round" />
+        <path {...focus.glyph} fill={focus.color} />
+      </g>}
     </svg>
     {cross && <div role="tooltip" className="scatter-tip" style={{
       left: cross.x > size.width / 2 ? undefined : cross.x + 14,
@@ -105,7 +112,7 @@ export function ScatterPlot({ objectives, points, selected, xTitle, yTitle, onPi
       top: cross.y > size.height - 115 ? undefined : cross.y + 12,
       bottom: cross.y > size.height - 115 ? size.height - cross.y + 12 : undefined,
     }}>
-      {hover && <strong>{hover.name}</strong>}
+      {hover && <strong><RunMarker marker={hover.marker} color={hover.color} size={14} />{hover.name}</strong>}
       <div>X <b>{Number((hover?.x ?? xs.value((cross.x - left) / width)).toPrecision(10)).toString()}</b></div>
       <div>Y <b>{Number((hover?.y ?? ys.value(1 - (cross.y - top) / height)).toPrecision(10)).toString()}</b></div>
       {hover && boundary && <div>{boundary.corners.some((p) => p.x === hover.x && p.y === hover.y) ? tr("On frontier") : tr("Dominated")}</div>}

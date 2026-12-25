@@ -1,3 +1,10 @@
+import { markerPaths, type Marker } from "../state/runMarkers";
+
+// Run Tree glyphs use a 16 × 16 viewBox, including the asymmetric triangles.
+export function markerAt(marker: Marker, x: number, y: number) {
+  return { d: markerPaths[marker], transform: `translate(${x - 8} ${y - 8})` };
+}
+
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 5 });
 export function format(value: number) {
   const v = Math.abs(value);

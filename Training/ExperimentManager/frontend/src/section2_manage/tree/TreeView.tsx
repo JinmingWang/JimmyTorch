@@ -1,4 +1,4 @@
-import { useLanguage } from "../../language";
+import { useLanguage, type Message } from "../../language";
 import { useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { RunNode, TreeResponse } from "../../api/rest";
@@ -6,13 +6,13 @@ import {
   iterRuns,
   parseKey,
   keyOf,
-  type RunKey,
   useUIStore,
 } from "../../state/uiStore";
 import { useLiveStore } from "../../state/liveStore";
 import { selectRunStyles, type RunStyle } from "../../state/runMarkers";
 import { RunMarker } from "../RunMarker";
 import { useRunHighlight } from "../runHighlight";
+import { compileRunFilter } from "./runFilter";
 
 interface Props {
   tree: TreeResponse | null;
@@ -37,10 +37,6 @@ type TreeViewAction =
 
 const normalize = (query: string) => query.trim().toLowerCase();
 
-function matchesRun({ dataset, model, run_name }: RunKey, q: string) {
-  return [dataset, model, run_name].some(name => name.toLowerCase().includes(q));
-}
-
 // Each new search starts expanded, without losing the unfiltered tree layout.
 export function treeViewReducer(state: TreeViewState, action: TreeViewAction): TreeViewState {
   const q = normalize(state.query);
@@ -59,7 +55,7 @@ export function treeViewReducer(state: TreeViewState, action: TreeViewAction): T
 
   // Picking a comparison point only clears the filter if it hides the target.
   const run = parseKey(action.key);
-  const keepFilter = q && matchesRun(run, q);
+  const keepFilter = q && compileRunFilter(q).matches(run);
   const field = keepFilter ? "filteredCollapsed" : "collapsed";
   const next = new Set(state[field]);
   next.delete(`dataset:${run.dataset}`);
@@ -94,7 +90,7 @@ function computeGroupState(memberKeys: string[], checked: Set<string>): CheckSta
 }
 
 export function TreeView({ tree, reveal, onSelectRun, onOpenInfo, infoPointer }: Props) {
-  const { tr, zh } = useLanguage();
+  const { tr } = useLanguage();
   const selectedKey = useUIStore((s) => s.selectedKey);
   const checkedKeys = useUIStore((s) => s.checkedKeys);
   const styles = useUIStore(selectRunStyles);
@@ -159,9 +155,10 @@ export function TreeView({ tree, reveal, onSelectRun, onOpenInfo, infoPointer }:
   const allRuns = useMemo(() => iterRuns(tree), [tree]);
   const q = normalize(view.query);
   const collapsedGroups = q ? view.filteredCollapsed : view.collapsed;
+  const filter = useMemo(() => compileRunFilter(q), [q]);
   const matches = useMemo(() => q
-    ? new Set(allRuns.filter(run => matchesRun(run, q)).map(keyOf))
-    : null, [allRuns, q]);
+    ? new Set(allRuns.filter(filter.matches).map(keyOf))
+    : null, [allRuns, q, filter]);
 
   if (!tree || Object.keys(tree.datasets).length === 0) {
     return (
@@ -173,24 +170,13 @@ export function TreeView({ tree, reveal, onSelectRun, onOpenInfo, infoPointer }:
 
   return (
     <div className="tree-view" ref={root}>
-      <div className="tree-filter">
-        <input
-          type="search"
-          value={view.query}
-          aria-label={tr("Filter runs...")}
-          placeholder={tr("Filter runs...")}
-          onChange={(e) => {
-            const query = e.currentTarget.value;
-            const panel = root.current?.closest(".manage-tree");
-            if (panel && normalize(query) !== q) panel.scrollTop = 0;
-            dispatch({ type: "filter", query });
-          }}
-        />
-        <span className="tree-count" aria-live="polite">
-          {matches && `${matches.size} / `}{allRuns.length} {zh ? "次运行" : allRuns.length === 1 ? "run" : "runs"}
-        </span>
-      </div>
-      {matches?.size === 0 && <div className="tree-empty">{tr("No matching runs.")}</div>}
+      <TreeFilter query={view.query} count={matches?.size} total={allRuns.length} error={filter.error}
+        onChange={query => {
+          const panel = root.current?.closest(".manage-tree");
+          if (panel && normalize(query) !== q) panel.scrollTop = 0;
+          dispatch({ type: "filter", query });
+        }} />
+      {!filter.error && matches?.size === 0 && <div className="tree-empty">{tr("No matching runs.")}</div>}
       <ul className="tree-root">
         {Object.entries(tree.datasets).map(([dataset, models]) => {
           const dsRuns: string[] = [];
@@ -284,6 +270,56 @@ export function TreeView({ tree, reveal, onSelectRun, onOpenInfo, infoPointer }:
         })}
       </ul>
       {runTooltip && <RunStartTooltip tooltip={runTooltip} showHint={!infoPointer} />}
+    </div>
+  );
+}
+
+function TreeFilter({ query, count, total, error, onChange }: {
+  query: string;
+  count?: number;
+  total: number;
+  error: Message | null;
+  onChange: (query: string) => void;
+}) {
+  const { tr, zh } = useLanguage();
+  const [showTips, setShowTips] = useState(false);
+  return (
+    <div className="tree-filter" onKeyDown={e => {
+      if (showTips && e.key === "Escape") {
+        e.preventDefault();
+        setShowTips(false);
+      }
+    }}>
+      <input
+        type="search"
+        value={query}
+        title={query || undefined}
+        aria-label={tr("Filter runs...")}
+        aria-invalid={!!error}
+        aria-describedby={error ? "run-filter-status" : undefined}
+        placeholder={tr("Filter runs...")}
+        onChange={e => onChange(e.currentTarget.value)}
+      />
+      <button type="button" className="tree-filter-toggle"
+        aria-expanded={showTips} aria-controls="run-filter-tips"
+        onClick={() => setShowTips(open => !open)}>
+        <span aria-hidden="true">?</span> {tr("Search tips")}
+      </button>
+      <span id="run-filter-status" role="status" className={error ? "tree-filter-error" : "tree-count"}>
+        {error ? tr(error) : <>
+          {count != null && `${count} / `}{total} {zh ? "次运行" : total === 1 ? "run" : "runs"}
+        </>}
+      </span>
+      <div className="tree-filter-tips" id="run-filter-tips" hidden={!showTips}>
+        <div><code>cnn &amp; v2</code> {tr("Both (AND)")}</div>
+        <div><code>cnn | mlp</code> {tr("Either (OR)")}</div>
+        <div><code>!debug</code> {tr("Exclude (NOT)")}</div>
+        <div><code>"fold 1"</code> {tr("Literal text")}</div>
+        <p>{tr("A space means AND. Use () to group terms. Case is ignored.")}</p>
+        <code>mnist (cnn|mlp) !debug</code>
+        <p>{tr("Use dataset:, model: or run: to search one field.")}</p>
+        <code>model:cnn run:baseline</code>
+      </div>
     </div>
   );
 }

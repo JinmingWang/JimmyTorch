@@ -23,6 +23,7 @@
 .comparison-entry:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .comparison-page .section-manage { padding: 0; background: transparent; border: 0; }
 .comparison-panel {
+  container: comparison / inline-size;
   min-width: 0;
   background: var(--bg-1);
   border: 1px solid var(--border);
@@ -33,20 +34,36 @@
 .comparison-toolbar { padding: 1.15rem 1.4rem .75rem; justify-content: space-between; }
 .comparison-toolbar h1 { margin: 0; color: var(--text-strong); font-size: 1.4rem; letter-spacing: -.035em; }
 .comparison-count { color: var(--text-dim); font-size: .82rem; margin-top: .2rem; }
-.comparison-axes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; padding: .35rem 1.4rem 1rem; }
-.info-open .comparison-axes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.comparison-axes {
+  display: grid;
+  grid-template-columns: clamp(11rem, 21cqi, 15rem) minmax(0, 1fr);
+  grid-template-areas: "y plot" ". x";
+  align-items: center;
+  column-gap: .65rem;
+  padding: 0 1.4rem 1.2rem;
+  border-top: 1px solid var(--border);
+}
 .axis-picker { margin: 0; display: flex; flex-wrap: wrap; gap: .35rem; min-width: 0; border: 1px solid var(--border); border-radius: 7px; padding: .5rem; }
+.axis-x { grid-area: x; }
+.axis-y { grid-area: y; }
+.axis-y select { flex-basis: 100%; }
 .axis-picker legend { color: var(--text-dim); font-weight: 650; font-size: .75rem; padding: 0 .25rem; }
-.axis-picker select { flex: 1 1 auto; width: auto; min-width: 0; max-width: 100%; font-size: .81rem; }
-.scatter-frame, .comparison-empty { height: clamp(410px, 65vh, 1000px); }
-.scatter-frame { position: relative; border-top: 1px solid var(--border); }
+.axis-picker select { flex-grow: 1; min-width: 0; max-width: 100%; font-size: .81rem; text-overflow: ellipsis; }
+.scatter-frame, .comparison-empty { grid-area: plot; min-width: 0; height: clamp(360px, 58vh, 1000px); }
+.scatter-frame { position: relative; }
 .comparison-empty { display: grid; place-items: center; text-align: center; padding: 1rem; color: var(--text-dim); }
 .scatter { width: 100%; height: 100%; display: block; cursor: crosshair; }
 .scatter-area { fill: color-mix(in srgb, var(--bg-2) 38%, var(--bg-1)); }
 .scatter-grid { stroke: var(--border); stroke-opacity: .66; }
 .scatter-tick { fill: var(--text-dim); font: 11px var(--font-mono); }
-.scatter-title { fill: var(--text-strong); font: 600 13px var(--font); }
-.scatter-dot { stroke: var(--bg-1); stroke-width: 1.5px; cursor: pointer; }
+.scatter-dot, .scatter-selection path:last-child, .bar-marker {
+  paint-order: stroke fill;
+  stroke: var(--bg-1);
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+}
+.scatter-dot { cursor: pointer; }
+.bar-marker { stroke-width: 4px; }
 .scatter-cross line { stroke: var(--text-dim); stroke-width: 1.2px; stroke-dasharray: 5 4; }
 .scatter-tip {
   position: absolute; z-index: 1; pointer-events: none; overflow-wrap: anywhere; max-width: min(17rem, 46%);
@@ -54,14 +71,17 @@
   color: var(--text-dim); font: .76rem var(--font-mono); box-shadow: 0 3px 12px #0002;
 }
 .scatter-tip strong { display: block; margin-bottom: .3rem; color: var(--text-strong); }
+.scatter-tip .run-marker, .parameter-panel .run-marker { margin-right: .35rem; }
 .scatter-tip b { color: var(--text); font-weight: 500; }
 @media (max-width: 800px) {
   .comparison-page .comparison-panel { grid-row: 1; }
   .comparison-page .manage-layout { grid-template-columns: minmax(0, 1fr); }
   .comparison-page { padding: 1rem; }
 }
-@media (max-width: 600px) {
-  .comparison-axes { grid-template-columns: minmax(0, 1fr); }
+/* Run Info can leave a narrow plot even on a wide desktop. */
+@container comparison (width < 34rem) {
+  .comparison-axes { grid-template-columns: minmax(0, 1fr); grid-template-areas: "y" "plot" "x"; padding-top: .65rem; }
+  .axis-y select { flex-basis: auto; }
   .comparison-toolbar, .comparison-axes { padding-inline: .8rem; }
 }
 
@@ -82,17 +102,19 @@
 
 .axis-picker label, .frontier-controls, .parameter-panel { font-size: .81rem; }
 .axis-picker label { display: flex; align-items: center; gap: .4rem; }
-.axis-picker small { flex-basis: 100%; color: var(--text-dim); font-size: .76rem; }
+.axis-picker small { flex-basis: 100%; min-width: 0; max-height: 7rem; overflow: auto; overflow-wrap: anywhere; color: var(--text-dim); font-size: .76rem; }
 .axis-picker input { width: 7rem; padding: .42rem; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--bg-2); }
-.frontier-controls { display: flex; flex-wrap: wrap; gap: .7rem 1rem; padding: 0 1.4rem .85rem; align-items: center; }
+.frontier-controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-left: auto; align-items: center; }
 .frontier-controls label, .parameter-panel label { display: inline-flex; gap: .4rem; align-items: center; cursor: pointer; }
-.frontier-controls select { padding: .3rem; }
 .frontier-controls span { color: var(--text-dim); }
 .frontier-controls span::before { content: ""; display: inline-block; width: 1rem; height: .65rem; background: color-mix(in srgb,var(--cyan) 15%, transparent); border: 1px solid var(--cyan); margin-right: .4rem; }
 .frontier-controls input { appearance: none; margin: 0; width: 2rem; height: 1.15rem; background: var(--text-dim); border-radius: 1rem; cursor: pointer; padding: .15rem; }
 .frontier-controls input::before { content: ""; display: block; border-radius: 50%; width: .85rem; height: .85rem; background: var(--bg-1); }
 .frontier-controls input:checked { background: var(--cyan); }
 .frontier-controls input:checked::before { transform: translateX(.85rem); }
+@container comparison (width < 41rem) {
+  .frontier-controls { order: 1; flex-basis: 100%; }
+}
 .parameter-panel { border-top: 1px solid var(--border); }
 .parameter-panel h2 { margin: 0; color: var(--text-strong); font-size: 1.1rem; }
 .parameter-panel p { padding: .6rem 1.4rem; }
@@ -108,6 +130,5 @@
 .parameter-panel th button { background: transparent; color: var(--text); border: none; text-align: left; padding: 0; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
 .parameter-panel th button:hover { text-decoration: underline; }
 .parameter-panel th span, .parameter-panel small { display: block; color: var(--text-dim); margin-bottom: .3rem; font-weight: normal; }
-.parameter-panel th i { display: inline-block; height: .6rem; width: .6rem; border-radius: 50%; margin-right: .35rem; }
 .parameter-panel .different { background: color-mix(in srgb, var(--cyan) 12%, transparent); font-weight: 600; }
 .parameter-panel .changed th { box-shadow: inset 3px 0 var(--cyan); }

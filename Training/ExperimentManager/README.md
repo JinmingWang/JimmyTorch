@@ -97,6 +97,22 @@ expands matching datasets and models. Use the arrows to fold them while
 searching. Clearing the filter restores the previous tree layout. Group
 checkboxes still affect the entire group.
 
+The dashboard and **Compare models** share the same search syntax. Each term
+matches part of a dataset, model or run name, ignoring case. Select **Search
+tips** below the search box for examples.
+
+| Filter | Matches |
+| --- | --- |
+| `mnist cnn` or `mnist & cnn` | Both terms, even in different names of the same run |
+| `cnn \| mlp` | Either term |
+| `mnist !debug` | MNIST runs without “debug” anywhere in the three names |
+| `model:(cnn \| mlp) !run:debug` | CNN or MLP models, excluding runs with “debug” in the run name |
+| `dataset:mnist run:"fold 1"` | A dataset containing “mnist” and a run name containing the phrase “fold 1” |
+
+`!` (`NOT`) takes precedence over `&` (`AND` or a space), then `|` (`OR`).
+Use parentheses to group terms and double quotes to search for literal text
+such as `"R&D"` or `"and"`.
+
 Click a name to select a run. Double-click it or press Enter to open **Run Info**
 beside the tree. The charts shift right to make room. The panel points to the
 selected run, matches the tree's height and scrolls independently. Click another
@@ -117,15 +133,23 @@ Open **Collapsed** in the group heading to restore individual cards or choose
 and run in `curves.collapsedCards`. A curve's interactive zoom survives
 collapsing and restoring the card within the same dashboard session.
 
-Each run has a color and a marker shape shared by the tree, curve legends and
-scalar plots. Choose **Marker** in **Run Info** to change either. **Auto** assigns
-shapes across the full tree, giving similar colors different shapes where
-possible. Filtering and checking runs preserve those assignments. The dashboard
+Each run has a color and a marker shape shared by the tree, curve legends,
+scalar plots and model comparisons. Choose **Marker** in **Run Info** to change
+either. **Auto** assigns shapes across the full tree, giving similar colors
+different shapes where possible. Filtering and checking runs preserve those
+assignments. The dashboard
 saves manual choices in `tree.markers`. Hover over a run or a legend row to
 highlight its curves without changing the checked runs.
 
-Markers appear at the cursor, Start, End and both edges of the visible step
-range. Coincident positions share one marker. Zooming and panning move the
+In **Compare models**, the Y controls sit to the left of the plot and the X
+controls below it. In narrow panels, the Y controls move above the plot.
+Each axis includes its own objective when
+**Pareto frontier** is on. Choose **Runs** on X for vertical bars or on Y for
+horizontal bars. Scatter points, bar ends, tooltips and table headings all show
+the same run markers.
+
+On scalar plots, markers appear at the cursor, Start, End and both edges of
+the visible step range. Coincident positions share one marker. Zooming and panning move the
 edge markers. A shorter run stops at its own endpoints. Between samples, the
 marker follows the drawn segment while the legend reports the nearest sample.
 
